@@ -1,4 +1,6 @@
-# Ortam v2 (görünüm + 8 seviye)
+# Ortak: Ortam v2 (görünüm + 8 seviye)
+
+Tüm yöntemler (A, B, ...) için ortak klasör. Sunum görselleri: `../gorseller/`.
 
 - `scene.py`: yeni görünüm (çim, kaldırım, orta çizgi, renk paleti, hedef çerçevesi). Yalnızca görsel; ışın sensörü ve çarpışma sonuçları eskisiyle birebir aynı (1000 rastgele konumda doğrulandı).
 - `curriculum.py`: 8 seviye (L0, L1a, L1b, L1, L2a, L2b, L3, L4). Araç sayıları 2 -> 4 -> 7 -> 10.
