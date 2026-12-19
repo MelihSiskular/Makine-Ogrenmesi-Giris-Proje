@@ -5,6 +5,7 @@ collision detection (contact points), ray sensors (rayTestBatch) and rendering.
 Ego has mass 1 only so Bullet does not skip static-vs-static pairs; stepSimulation is never called.
 """
 import math
+import os
 import numpy as np
 import pybullet as p
 
@@ -56,7 +57,10 @@ def _quat(yaw):
 
 
 class ParkingScene:
-    def __init__(self, gui=False):
+    def __init__(self, gui=False, visible_walls=None):
+        # visible_walls=False hides the lot walls in renders only (collision and rays unchanged).
+        # Default: visible, unless the environment variable PARK_HIDE_WALLS=1 is set.
+        self.visible_walls = (os.environ.get("PARK_HIDE_WALLS", "0") != "1") if visible_walls is None else bool(visible_walls)
         self.gui = gui
         self.c = p.connect(p.GUI if gui else p.DIRECT)
         if gui:
@@ -169,8 +173,8 @@ class ParkingScene:
                                  (-LOT_HALF_X - t, 0, t, LOT_HALF_Y + 2 * t),
                                  (0, LOT_HALF_Y + t, LOT_HALF_X + 2 * t, t),
                                  (0, -LOT_HALF_Y - t, LOT_HALF_X + 2 * t, t)]:
-            p.createMultiBody(0, self._box_col(hx, hy, h), self._box_vis(hx, hy, h, WALL),
-                              [cx, cy, h], physicsClientId=c)
+            vis = self._box_vis(hx, hy, h, WALL) if self.visible_walls else -1
+            p.createMultiBody(0, self._box_col(hx, hy, h), vis, [cx, cy, h], physicsClientId=c)
         # access road: concrete barriers on both sides (collision box 1.2 m tall for the sensors, looks 0.55 m tall)
         rx0, rx1 = LOT_HALF_X + 2 * t, LOT_HALF_X + ROAD_LEN
         for sy in (1, -1):
