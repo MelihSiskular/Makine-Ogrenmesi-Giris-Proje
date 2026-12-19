@@ -1,26 +1,32 @@
-"""Arka aks referanslı kinematik bisiklet modeli (PyBullet park ortamı için).
+"""Araç modeli ve ortak ortamla (Ortak/ortam_v3) arayüz.
 
-Ortam (park_ortami) aracın GÖVDE MERKEZİNİ veriyor; planlama ve takip arka aks üzerinden
-yapılıyor. Bu dosya ikisi arasındaki dönüşümleri ve planlamada kullanılan modeli içerir.
-Tüm sabitler park_ortami/config.py'den gelir.
+Ortam aracı merkez referanslı kinematik bisiklet modeliyle sürüyor; merkez kaymadan
+baktığı yönde ilerlediği için RS yolu doğrudan merkez üzerinde planlanıyor.
 """
 from dataclasses import dataclass
 import math
+import sys
+from pathlib import Path
 
 import numpy as np
 
-from park_ortami import config as C
+ROOT = Path(__file__).resolve().parents[3]   # repo kökü
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-L = C.WHEELBASE           # aks açıklığı
-LR = C.LR                 # gövde merkezi -> arka aks
-WIDTH = C.CAR_WIDTH
-LENGTH = C.CAR_LENGTH
-DELTA_MAX = C.DELTA_MAX
-A_MAX = C.A_MAX
-V_MAX = C.V_MAX
-POLICY_DT = C.POLICY_DT
-MODEL_DT = POLICY_DT / 12  # modelin entegrasyon adımı (1/60 s)
-R_MIN = C.R_MIN            # arka aksın en küçük dönüş yarıçapı
+from Ortak.ortam_v3.scene import (CAR_L, CAR_W, LOT_HALF_X, LOT_HALF_Y,  # noqa: E402
+                                  SLOT_D, SLOT_W, SLOTS)
+from Ortak.ortam_v3.vehicle import BicycleModel, VehicleParams  # noqa: E402
+
+P = VehicleParams()
+L = P.wheelbase            # 2.6 m
+LENGTH, WIDTH = CAR_L, CAR_W
+DELTA_MAX = P.max_steer    # 0.6 rad (~34°)
+A_MAX = P.max_acc          # 4 m/s²
+DRAG = P.drag              # 0.5 1/s: ivme = gaz*A_MAX - DRAG*v
+V_MAX, V_REV_MAX = P.v_max, P.v_rev_max
+DT = P.dt                  # 0.1 s, bir env.step()
+R_MIN = L / math.tan(DELTA_MAX)   # ~3.80 m
 
 
 def wrap_angle(a: float) -> float:
@@ -29,69 +35,52 @@ def wrap_angle(a: float) -> float:
 
 @dataclass
 class State:
-    """x, y: arka aks konumu; yaw: yön açısı; v: işaretli boylamsal hız (ileri +).
-    Rijit gövdede boylamsal hız her noktada aynıdır, yani v arka aksın hızıdır."""
+    """x, y: araç merkezi; yaw: yön; v: işaretli boylamsal hız (ileri +)."""
     x: float
     y: float
     yaw: float
     v: float = 0.0
 
     @classmethod
-    def from_center(cls, x_c: float, y_c: float, yaw: float, v: float = 0.0) -> "State":
-        return cls(x_c - LR * math.cos(yaw), y_c - LR * math.sin(yaw), yaw, v)
-
-    def center(self) -> tuple[float, float]:
-        return (self.x + LR * math.cos(self.yaw), self.y + LR * math.sin(self.yaw))
-
-    # --- ortamdan okuma -----------------------------------------------------
-    # Gözlemden okumak RL yöntemleriyle aynı bilgiyi kullanmak demek (bkz. KARSILASTIRMA_NOTLARI.md §4).
-    @classmethod
-    def from_obs(cls, obs: dict, scales=None) -> "State":
-        """Gözlem sözlüğünden aracın arka aks durumu."""
-        x_c, y_c, vx, vy, c, s = _unscale(obs["observation"], scales)
-        yaw = math.atan2(s, c)
-        v = vx * c + vy * s  # boylamsal hız
-        return cls.from_center(x_c, y_c, yaw, v)
-
-    @classmethod
-    def goal_from_obs(cls, obs: dict, scales=None) -> "State":
-        """Gözlem sözlüğünden hedefin arka aks durumu."""
-        x_c, y_c, _, _, c, s = _unscale(obs["desired_goal"], scales)
-        return cls.from_center(x_c, y_c, math.atan2(s, c), 0.0)
+    def from_env(cls, env) -> "State":
+        """Aracın durumu (ortamdan)."""
+        veh = env.unwrapped.veh
+        return cls(veh.x, veh.y, veh.yaw, veh.v)
 
     def as_array(self) -> np.ndarray:
         return np.array([self.x, self.y, self.yaw, self.v])
 
 
-def _unscale(vec, scales=None):
-    scales = np.asarray(scales if scales is not None else C.DEFAULT_CONFIG["scales"], dtype=float)
-    return [float(v) for v in np.asarray(vec, dtype=float) * scales]
+def goal_candidates(env) -> list[State]:
+    """Hedef park yerinin iki pozu: burun içeride ve burun dışarıda (ortam ikisini de kabul ediyor)."""
+    gx, gy, gyaw = (float(v) for v in SLOTS[env.unwrapped.goal_slot])
+    return [State(gx, gy, wrap_angle(gyaw)), State(gx, gy, wrap_angle(gyaw + math.pi))]
 
 
-# --- model --------------------------------------------------------------------
-def step(s: State, accel: float, delta: float, dt: float = MODEL_DT) -> State:
-    accel = float(np.clip(accel, -A_MAX, A_MAX))
-    delta = float(np.clip(delta, -DELTA_MAX, DELTA_MAX))
-    v_next = float(np.clip(s.v + accel * dt, -V_MAX, V_MAX))
-    return State(
-        x=s.x + s.v * math.cos(s.yaw) * dt,
-        y=s.y + s.v * math.sin(s.yaw) * dt,
-        yaw=s.yaw + s.v * math.tan(delta) / L * dt,
-        v=v_next,
-    )
+def step(s: State, steer: float, throttle: float) -> State:
+    """Bir env.step() (0.1 s) ilerletir; girdiler [-1, 1]."""
+    m = BicycleModel(P)
+    m.reset(s.x, s.y, s.yaw, s.v)
+    m.step(float(steer), float(throttle))   # ortam da float'a çeviriyor
+    return State(m.x, m.y, m.yaw, m.v)
 
 
-def step_policy(s: State, accel: float, delta: float) -> State:
-    """Bir env.step() süresi (0.2 s) boyunca sabit komutla ilerletir."""
-    for _ in range(round(POLICY_DT / MODEL_DT)):
-        s = step(s, accel, delta, MODEL_DT)
-    return s
+def to_action(delta: float, accel: float, v: float) -> np.ndarray:
+    """(direksiyon açısı [rad], istenen ivme [m/s²]) -> [direksiyon, gaz]; sürtünme telafi edilir."""
+    steer = delta / DELTA_MAX
+    throttle = (accel + DRAG * v) / A_MAX
+    return np.clip(np.array([steer, throttle], dtype=np.float32), -1.0, 1.0)
 
 
-def to_action(accel: float, delta: float) -> np.ndarray:
-    return np.clip(np.array([accel / A_MAX, delta / DELTA_MAX], dtype=np.float32), -1.0, 1.0)
-
-
-def from_action(action) -> tuple[float, float]:
+def from_action(action, v: float) -> tuple[float, float]:
+    """[direksiyon, gaz] -> (direksiyon açısı [rad], ivme [m/s²])."""
     a = np.clip(np.asarray(action, dtype=float), -1.0, 1.0)
-    return a[0] * A_MAX, a[1] * DELTA_MAX
+    return a[0] * DELTA_MAX, a[1] * A_MAX - DRAG * v
+
+
+def footprint(s: State, margin: float = 0.0) -> np.ndarray:
+    """Aracın ayak izinin 4 köşesi, her yönde margin paylı."""
+    hl, hw = LENGTH / 2 + margin, WIDTH / 2 + margin
+    c, si = math.cos(s.yaw), math.sin(s.yaw)
+    pts = np.array([(hl, hw), (hl, -hw), (-hl, -hw), (-hl, hw)])
+    return np.column_stack([s.x + c * pts[:, 0] - si * pts[:, 1], s.y + si * pts[:, 0] + c * pts[:, 1]])

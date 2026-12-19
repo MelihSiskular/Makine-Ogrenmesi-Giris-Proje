@@ -1,82 +1,66 @@
-# PyBullet Park Ortamı Notları
+# Ortak Ortam Notları (A Yöntemi Gözünden)
 
-Kod: `park_ortami/` (`config.py` sabitler, `env.py` ortam). Gymnasium adı: `ParkBullet-v0`.
-Birimler: metre, saniye, radyan.
+Ortam: `Ortak/ortam_v3/` (Emircan). Tüm yöntemler bu ortamı kullanıyor. Ortamın kendi açıklaması `Ortak/ortam_v3/README.md` içinde.
+Burada A yöntemi için önemli olan değerler var. Birimler: metre, saniye, radyan.
 
-Araç kinematik bir model değil, tekerleri zemine sürtünen bir rijit gövde (PyBullet).
-Bu yüzden virajda hızlı gidince lastik kayabiliyor.
-
-## 0. Kurulum ve kullanım
-
-```
-pip install pybullet gymnasium numpy matplotlib
-```
-Windows + Python 3.12'de pybullet için hazır paket yok, pip kaynak koddan derliyor (birkaç dakika sürüyor,
-Visual Studio Build Tools gerekiyor).
+## 0. Kullanım
 
 ```python
-from park_ortami import make_env
-env = make_env()                        # 3B pencere için: make_env(render_mode="human")
-obs, info = env.reset(seed=1000)
-obs, reward, terminated, truncated, info = env.step([0.2, 0.0])
+from sinek_surucu.classic import vehicle as vh   # repo kökünü import yoluna ekliyor
+from Ortak.ortam_v3 import ParkingEnv
+env = ParkingEnv(level=3)
+obs, info = env.reset(seed=100)
 ```
-Betikleri `A Yöntemi` klasörünün içinden çalıştırın (importlar buna göre).
-Ortamı görmek için: `python deneme.py gui`.
+Betikleri `A Yöntemi` klasörünün içinden çalıştırın. Ortamı görmek için: `python deneme.py gui [seviye]`.
 
-## 1. Aksiyon
+`vehicle.py` ve `rewards.py` Emircan'ın eğitim reposundan (`emircanpalaa/Autonomous-parking-with-reinforcement-learning`, `env/`)
+değiştirilmeden `Ortak/ortam_v3/` içine kopyalandı. Ortam bu repoda tek başına çalışsın diye.
 
-- `action_space = Box(-1, 1, (2,), float32)`, aksiyon `[ivme, direksiyon]`.
-  - `action[0] * 5` → ivme [m/s²]. Ortam bunu bir hedef hıza entegre ediyor (±10 m/s ile sınırlı),
-    arka tekerler bu hızda döndürülüyor.
-  - `action[1] * π/4` → bisiklet modeli direksiyon açısı (±45°). Ortam bunu Ackermann geometrisiyle
-    sol ve sağ ön tekere ayrı açı olarak veriyor.
-- Arka tekerlerde elektronik diferansiyel var: virajda iç teker yavaş, dış teker hızlı dönüyor.
-  Bu olmadan iki teker aynı hızda dönüp kayıyor ve araç komut verilen hızın gerisinde kalıyordu.
+## 1. Araç ve aksiyon
 
-## 2. Araç
+- PyBullet sadece sahne, çarpışma kontrolü ve ışın sensörü için. Araç kinematik bisiklet modeliyle hareket ediyor (`Ortak/ortam_v3/vehicle.py`).
+- Referans noktası aracın **merkezi**. Bu modelde merkez kaymadan, baktığı yönde ilerliyor.
+- Aksiyon `[direksiyon, gaz]`, ikisi de [-1, 1]:
+  - direksiyon × 0.6 rad (~34°)
+  - ivme = gaz × 4 m/s² − 0.5 × v (sürtünme: gaz bırakılınca araç yavaşlayıp duruyor). Negatif gaz önce fren, sonra geri.
+- Hız sınırı: ileri 5 m/s, geri 2 m/s. Bir `env.step()` = 0.1 s.
+- Araç 4.0 × 1.8 m, aks açıklığı 2.6 m. En küçük dönüş yarıçapı `2.6 / tan(0.6) ≈ 3.80 m`.
 
-| Değer | |
-|---|---|
-| Gövde | 5.0 × 2.0 × 1.0 m, 1500 kg |
-| Aks açıklığı `L` | 3.0 m |
-| Gövde merkezi → arka aks `LR` | 1.5 m |
-| İz genişliği | 1.7 m |
-| Teker yarıçapı | 0.35 m |
-| En fazla direksiyon | 45° |
-| Arka aks en küçük dönüş yarıçapı `R_MIN` | `L / tan(45°) = 3.0 m` (ölçülen: 3.06 m) |
+## 2. Otopark
 
-Araç URDF'i `env.py` içinde config değerlerinden üretiliyor, ayrı bir dosya yok. Geometri değişecekse sadece `config.py` değişir.
+- 30 × 20 m (duvarlar x = ±15, y = ±10). Doğu duvarında 5.2 m genişliğinde giriş kapısı ve dışarıda erişim yolu var.
+- 16 park yeri, 2.5 × 5 m: üst sıra y = 7.5 (yön π/2), alt sıra y = −7.5 (yön −π/2), x = −8.75 ... 8.75.
+- Koridor (iki sıra arası) 10 m genişliğinde. Planlama yarıçapı 4.37 m olduğu için dar sayılır.
 
-## 3. Zamanlama
+## 3. Seviyeler (`curriculum.py`)
 
-- Fizik adımı 1/240 s. `env.step()` 0.2 s sürüyor (5 Hz), yani bir adımda 48 fizik adımı.
-- `duration = 100` s → en fazla 500 adım, sonra `truncated = True`.
-- Bir `env.step()` bu bilgisayarda yaklaşık 4.5 ms sürüyor.
+| # | Ad | Park yeri | Başlangıç | Park etmiş araç |
+|---|---|---|---|---|
+| 0 | L0_empty_near | sabit (3) | park yerine yakın | 0 |
+| 1 | L1a_fixed_slot_rand_start | sabit | rastgele | 0 |
+| 2 | L1b_rand_slot_near_start | rastgele | yakın | 0 |
+| 3 | L1_empty_random | rastgele | rastgele | 0 |
+| 4 | L2a_2_cars | rastgele | rastgele | 2 |
+| 5 | L2b_4_cars | rastgele | rastgele | 4 |
+| 6 | L3_many_cars | rastgele | rastgele | 7 |
+| 7 | L4_crowded_10cars | rastgele | rastgele | 10 |
+| 8 | L5_arrive_from_outside | rastgele | dışarıdaki yolda | 3 |
 
-## 4. Başlangıç ve hedef
+Rastgele başlangıç: x ∈ [−12, 12], y ∈ [−3, 3], yön rastgele. Bölüm 300 adım (30 s), seviye 8'de 600 adım.
+`reset(options={"slot": k, "start": (x, y, yaw), "n_parked": n})` ile senaryo elle de verilebilir.
 
-- Araç her bölümde merkezi (0, 0)'da, duruyor, yönü rastgele (0–2π).
-- Hedef: 28 park yerinden biri rastgele. Park yerleri:
-  x = -26, -22, ..., 26 (4 m aralık), üst sıra y = 14 (yön π/2), alt sıra y = -14 (yön -π/2). Park yeri 4 × 8 m.
-- Örnek seed=0: araç yönü 0.178 rad, hedef (10, -14), yön -π/2.
-- Aynı seed ve aynı aksiyonlar her zaman birebir aynı sonucu veriyor. Bunun için ortam her `reset`'te
-  PyBullet dünyasını sıfırdan kuruyor (sadece aracı başa taşımak yetmiyordu).
-- `vehicles_count` > 0 verilirse boş park yerlerine sabit araçlar (engel) konuyor. Varsayılan 0.
+Künyedeki S1–S5 ile eşleme henüz grupta kararlaştırılmadı (yaklaşık: S1 ≈ 0, S2 ≈ 3, S3 ≈ 4–7, S4 ve S5 yok).
 
-## 5. Gözlem
+## 4. Gözlem
 
-- Sözlük: `observation`, `achieved_goal`, `desired_goal`. Her biri 6 eleman: `[x, y, vx, vy, cos_h, sin_h]`.
-- Konum aracın GÖVDE MERKEZİ. Değerler `[100, 100, 5, 5, 1, 1]` ile bölünmüş (x_gerçek = obs_x * 100).
-- Klasik yöntem gözlemden okuyor: `State.from_obs(obs)` ve `State.goal_from_obs(obs)` merkezden arka aksa çeviriyor.
-  Boylamsal hız `vx*cos_h + vy*sin_h`; rijit gövdede bu arka aksın hızına eşit.
-- Ek yardımcılar (sadece okumak için): `env.car_pose()`, `env.car_speed()`, `env.goal`, `env.obstacles()`.
+22 boyutlu vektör, hepsi [−1, 1]: 16 ışın mesafesi (/15 m), hız (/5), sin(yön), cos(yön), hedefin araç çerçevesindeki konumu (/20 m), park yeri eksenine açı hatası (/(π/2)).
+A yöntemi pozları doğrudan ortamdan okuyor: `State.from_env(env)` (araç), `goal_candidates(env)` (hedef).
 
-## 6. Ödül, başarı, çarpışma
+## 5. Başarı, çarpışma, ödül
 
-- Ödül: `-( Σ w_i * |achieved_i - desired_i| )^0.5`, `w = [1, 0.3, 0, 0, 0.02, 0.02]`.
-  `env.compute_reward` toplu girdi de kabul ediyor, HER ile kullanılabilir.
-- Başarı: ödül > -0.12 → `info["is_success"] = True`, bölüm biter. Hız ağırlığı 0, durmak gerekmiyor.
-- Ters yönde park başarılı sayılmıyor (yön katkısı 0.04, karekökü 0.2 > 0.12).
-- Çarpışma: araç duvara veya park etmiş araca değerse `info["crashed"] = True`, ödüle -5 eklenir, bölüm biter.
-  Her fizik adımında kontrol ediliyor.
-- Duvarlar: 70 × 42 m, x = ±35 ve y = ±21'de, 1 m kalınlık.
+- Başarı: merkez park yeri merkezine < 0.5 m, açı < 10°, hız < 0.3 m/s ve çarpışma yok. Bölüm biter.
+- Açı hatası simetrik: araç park yerine **burun içeride veya burun dışarıda** girebilir, ikisi de başarı. `goal_candidates` bu yüzden iki hedef poz veriyor.
+- Çarpışma: araç duvara, erişim yolunun bariyerlerine veya park etmiş araca değerse. Bölüm biter.
+- Ödül (`rewards.py`, varsayılan `shaped`): hedefe ilerleme (potansiyel tabanlı) − 0.02/adım, başarıda +30, çarpışmada −20.
+- `info`: `is_success`, `collision`, `timeout`, `dist_err`, `angle_err`, `speed`, `steps`.
+- Aynı seed ve aynı aksiyonlar birebir aynı sonucu veriyor (test edildi). Bir adım ~0.07 ms.

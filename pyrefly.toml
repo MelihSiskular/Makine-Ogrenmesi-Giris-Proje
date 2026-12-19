@@ -1,0 +1,3 @@
+# Editör için import arama yolları
+search-path = [".", "A Yöntemi"]
+project-includes = ["A Yöntemi/**/*.py"]

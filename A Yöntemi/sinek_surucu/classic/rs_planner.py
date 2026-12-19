@@ -1,5 +1,5 @@
 """
-Reeds-Shepp yol planlayıcısı (arka aks referanslı).
+Reeds-Shepp yol planlayıcısı (araç merkezi referanslı).
 
 Kaynak
 ------
@@ -10,20 +10,14 @@ dosyasından uyarlanmıştır:
 Özgün yazar: Atsushi Sakai (@Atsushi_twi); eş yazar: Videh Patel (@videh25).
 Yol tiplerinin (CSC, CCC, CCCC, CCSC, CSCC, CCSCC) formülleri özgün dosyadakiyle aynıdır.
 
-Uyarlamada yapılan değişiklikler
---------------------------------
-1. `sys.path` eklemesi, `utils.angle` ve matplotlib bağımlılıkları kaldırıldı;
-   açı sarma için `vehicle.wrap_angle` kullanılıyor. Çizim kodu `test_rs_planner.py`'ye taşındı.
-2. Girdi/çıktı projeye uyarlandı: başlangıç ve hedef `vehicle.State` (arka aks) olarak veriliyor,
-   eğrilik yerine dönüş yarıçapı [m] veriliyor, sonuç `RSPath` (numpy dizileri) olarak dönüyor.
-3. `set_path` içindeki "aynı yol" kontrolüne eksik olan `abs()` eklendi. Özgün kodda aynı tipte
-   ama daha uzun olan farklı bir aday yol yanlışlıkla eleniyordu. `plan_all` tüm adayları
-   döndürdüğü (çarpışma kontrolünde alternatif yol gerektiği) için bu önemli.
-4. Örnekleme adımı bir parçadan büyük olduğunda özgün kod "Step size too large" yazıp
-   TÜM yolları boş döndürüyordu; burada yalnızca o aday atlanıyor.
-5. Parça sınırlarında iki kez eklenen nokta (bir parçanın sonu = sonrakinin başı) bir kez tutuluyor.
-6. Takip için ek çıktılar: nokta başına eğrilik (`kappa`), yön değiştirme (cusp) sayısı ve
-   yolu ileri/geri parçalara bölen `split_by_direction`.
+Değişiklikler
+-------------
+- matplotlib, utils.angle ve sys.path bağımlılıkları kaldırıldı; çizim test_rs_planner.py'de.
+- Girdi vehicle.State ve dönüş yarıçapı [m], çıktı RSPath (numpy dizileri).
+- set_path'teki aynı yol kontrolüne eksik abs() eklendi (farklı adaylar eleniyordu).
+- Step size çok büyükse tüm yollar yerine sadece o aday atlanıyor.
+- Parça sınırındaki tekrar eden nokta bir kez tutuluyor.
+- Eklenenler: kappa, n_cusps, split_by_direction, plan_best.
 
 Özgün lisans (MIT)
 ------------------
@@ -59,18 +53,14 @@ import numpy as np
 
 from . import vehicle as vh
 
-# Planlamada kullanılan dönüş yarıçapı: R_MIN (3.0 m, bkz. park_ortami/config.py) + %10 pay.
-# Takipçi bu yarıçapı tam direksiyondan biraz az açıyla izleyebilsin diye pay bırakılıyor.
-TURN_RADIUS = 1.1 * vh.R_MIN
+# Takipçiye direksiyon payı kalsın diye R_MIN'den biraz büyük
+TURN_RADIUS = 1.15 * vh.R_MIN
 STEP_SIZE = 0.1  # yol örnekleme adımı [m]
 
 
-# ---------------------------------------------------------------------------
-# Çıktı veri yapısı
-# ---------------------------------------------------------------------------
 @dataclass
 class RSPath:
-    """Bir Reeds-Shepp yolu. Tüm konumlar arka aksa aittir."""
+    """Bir Reeds-Shepp yolu. Tüm konumlar araç merkezine aittir."""
 
     ctypes: list[str]                 # parça tipleri: "L" sol, "R" sağ, "S" düz
     lengths: list[float]              # parça uzunlukları [m]; negatif = geri gidiş
@@ -91,8 +81,7 @@ class RSPath:
         return np.arctan(vh.L * self.kappa)
 
     def split_by_direction(self) -> list["RSPath"]:
-        """Yolu ileri/geri gidiş parçalarına böler. Her parça bir önceki parçanın son
-        noktasından (cusp) başlar, böylece parçalar uç uca eklenir."""
+        """Yolu ileri/geri parçalara böler; her parça öncekinin son noktasından başlar."""
         change = np.flatnonzero(np.diff(self.directions)) + 1
         bounds = [0, *change.tolist(), len(self.x)]
         pieces = []
@@ -109,9 +98,6 @@ class RSPath:
         return pieces
 
 
-# ---------------------------------------------------------------------------
-# Yardımcılar (özgün koddan)
-# ---------------------------------------------------------------------------
 def mod2pi(x):
     # C++'taki fmod ile tutarlı olacak şekilde.
     v = np.mod(x, np.copysign(2.0 * math.pi, x))
@@ -129,10 +115,6 @@ def polar(x, y):
     return r, theta
 
 
-# ---------------------------------------------------------------------------
-# Yol tipleri (özgün koddan, değiştirilmedi). Hepsi birim yarıçap için normalize
-# koordinatlarda çalışır; girdi hedefin başlangıca göre yerel konumu (x, y, phi).
-# ---------------------------------------------------------------------------
 def left_straight_left(x, y, phi):
     u, t = polar(x - math.sin(phi), y - 1.0 + math.cos(phi))
     if 0.0 <= t <= math.pi:
@@ -334,14 +316,11 @@ def reflect(steering_directions):
     return [swap[d] for d in steering_directions]
 
 
-# ---------------------------------------------------------------------------
-# Aday yolların üretilmesi (normalize koordinatlarda)
-# ---------------------------------------------------------------------------
 def _add_path(paths, lengths, ctypes, step_size):
     """Özgün `set_path`. Uzunluklar normalize (birim yarıçap)."""
     total = sum(abs(l) for l in lengths)
 
-    # Aynı yol zaten varsa ekleme (özgün kodda abs() eksikti, bkz. değişiklik 3)
+    # Aynı yol zaten varsa ekleme
     for p_ctypes, p_lengths, p_total in paths:
         if p_ctypes == ctypes and abs(p_total - total) <= step_size:
             return
@@ -359,8 +338,7 @@ def _step_too_large(lengths, step_size) -> bool:
 
 
 def _generate_paths(q0, q1, max_curvature, step_size):
-    """Özgün `generate_path`. Hedefi başlangıcın yerel çerçevesine çevirir, her yol tipini
-    dört simetrisiyle (normal, zaman ters, yansıma, ikisi birden) dener."""
+    """Özgün generate_path: her yol tipini dört simetrisiyle dener."""
     dx = q1[0] - q0[0]
     dy = q1[1] - q0[1]
     dth = q1[2] - q0[2]
@@ -382,7 +360,7 @@ def _generate_paths(q0, q1, max_curvature, step_size):
             if not ok:
                 continue
             if _step_too_large(lengths, step_size):
-                continue  # bkz. değişiklik 4
+                continue
             if flip_time:
                 lengths = timeflip(lengths)
             if flip_side:
@@ -392,20 +370,17 @@ def _generate_paths(q0, q1, max_curvature, step_size):
     return paths
 
 
-# ---------------------------------------------------------------------------
-# Örnekleme (özgün `generate_local_course` ve `interpolate`)
-# ---------------------------------------------------------------------------
 def _interpolate(dist, length, mode, max_curvature, origin_x, origin_y, origin_yaw):
     if mode == "S":
         x = origin_x + dist / max_curvature * math.cos(origin_yaw)
         y = origin_y + dist / max_curvature * math.sin(origin_yaw)
         yaw = origin_yaw
-    else:  # yay
+    else:
         ldx = math.sin(dist) / max_curvature
-        if mode == "L":  # sola dönüş
+        if mode == "L":
             ldy = (1.0 - math.cos(dist)) / max_curvature
             yaw = origin_yaw + dist
-        else:  # "R", sağa dönüş
+        else:  # "R"
             ldy = (1.0 - math.cos(dist)) / -max_curvature
             yaw = origin_yaw - dist
         gdx = math.cos(-origin_yaw) * ldx + math.sin(-origin_yaw) * ldy
@@ -435,20 +410,15 @@ def _local_course(lengths, modes, max_curvature, step_size):
             kap.append(k_of[mode])
         ox, oy, oyaw = xs[-1], ys[-1], yaws[-1]
 
-    # İlk noktanın yönü/eğriliği ilk parçanınki
     dirs.insert(0, dirs[0])
     kap.insert(0, kap[0])
     return xs, ys, yaws, dirs, kap
 
 
-# ---------------------------------------------------------------------------
-# Dışarıya açık arayüz
-# ---------------------------------------------------------------------------
 def plan_all(start: vh.State, goal: vh.State,
              turning_radius: float = TURN_RADIUS,
              step_size: float = STEP_SIZE) -> list[RSPath]:
-    """Başlangıçtan hedefe tüm Reeds-Shepp aday yollarını, kısadan uzuna sıralı döndürür.
-    `start` ve `goal` arka aks durumlarıdır (bkz. `State.from_obs`, `State.goal_from_obs`)."""
+    """Tüm Reeds-Shepp aday yolları, kısadan uzuna sıralı."""
     maxc = 1.0 / turning_radius
     q0 = (start.x, start.y, start.yaw)
     q1 = (goal.x, goal.y, goal.yaw)
@@ -481,3 +451,16 @@ def plan(start: vh.State, goal: vh.State,
     """En kısa Reeds-Shepp yolu; bulunamazsa None."""
     paths = plan_all(start, goal, turning_radius, step_size)
     return paths[0] if paths else None
+
+
+def plan_best(start: vh.State, goals: list[vh.State],
+              turning_radius: float = TURN_RADIUS,
+              step_size: float = STEP_SIZE,
+              cusp_cost: float = 0.0,
+              is_free=None) -> RSPath | None:
+    """Hedef pozların tüm adayları içinden uzunluk + cusp_cost * vites değişimi en küçük olan.
+    is_free verilirse çarpışan yollar elenir."""
+    cands = [p for g in goals for p in plan_all(start, g, turning_radius, step_size)]
+    if is_free is not None:
+        cands = [p for p in cands if is_free(p)]
+    return min(cands, key=lambda p: p.L + cusp_cost * p.n_cusps) if cands else None
