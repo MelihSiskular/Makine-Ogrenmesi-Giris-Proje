@@ -24,17 +24,21 @@ def modern_car_visual(self, body_rgba, stripe=False):
     B = list(body_rgba)
     S = []   # (type, file, half_extents, radius, length, pos, orient, rgba)
     S.append((p.GEOM_MESH, MESH_DIR + "/body.obj", None, 0, 0, [0, 0, g], ID, B))
-    S.append((p.GEOM_MESH, MESH_DIR + "/glass.obj", None, 0, 0, [0, 0, g], ID, [0.07, 0.09, 0.13, 1]))
-    S.append((p.GEOM_BOX, None, [0.70, 0.70, 0.04], 0, 0, [-0.25, 0, g + 1.40], ID, B))   # roof panel (solid, covers the glass top)
+    S.append((p.GEOM_MESH, MESH_DIR + "/glass.obj", None, 0, 0, [0, 0, g], ID, B))   # cabin in body colour (closed roof)
+    D = [0.07, 0.09, 0.13, 1]
+    eul = p.getQuaternionFromEuler
+    # windows as thin dark panels on the cabin surface
+    S.append((p.GEOM_BOX, None, [0.33, 0.60, 0.012], 0, 0, [0.60 + 0.011, 0, g + 1.14 + 0.011], eul([0, math.radians(43.8), 0]), D))        # windshield
+    S.append((p.GEOM_BOX, None, [0.36, 0.60, 0.012], 0, 0, [-1.15 - 0.010, 0, g + 1.14 + 0.012], eul([0, math.radians(-38.7), 0]), D))      # rear window
+    for sy_, ph in ((1, 0), (-1, 0)):
+        S.append((p.GEOM_BOX, None, [0.60, 0.012, 0.16], 0, 0, [-0.30, sy_ * 0.742, g + 1.12], eul([math.radians(ph), 0, 0]), D))          # side windows
     for sx in (1.25, -1.25):
         for sy in (0.80, -0.80):
             S.append((p.GEOM_CYLINDER, None, None, 0.34, 0.28, [sx, sy, g + 0.34], wheel_q, [0.04, 0.04, 0.045, 1]))
             S.append((p.GEOM_CYLINDER, None, None, 0.2, 0.30, [sx, sy * 1.005, g + 0.34], wheel_q, [0.78, 0.8, 0.84, 1]))
-    for sy in (0.6, -0.6):
-        S.append((p.GEOM_BOX, None, [0.04, 0.16, 0.05], 0, 0, [1.99, sy, g + 0.62], ID, [1.0, 0.98, 0.8, 1]))
     S.append((p.GEOM_BOX, None, [0.04, 0.72, 0.04], 0, 0, [-1.99, 0, g + 0.7], ID, [0.9, 0.05, 0.08, 1]))
     if stripe:
-        S.append((p.GEOM_BOX, None, [0.62, 0.10, 0.012], 0, 0, [-0.25, 0, g + 1.438], ID, [0.97, 0.97, 0.97, 1]))
+        S.append((p.GEOM_BOX, None, [0.62, 0.10, 0.012], 0, 0, [-0.25, 0, g + 1.402], ID, [0.97, 0.97, 0.97, 1]))
     kw = dict(shapeTypes=[s[0] for s in S],
               fileNames=[s[1] or "" for s in S],
               meshScales=[[1, 1, 1]] * len(S),
