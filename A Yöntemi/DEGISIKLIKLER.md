@@ -1,5 +1,21 @@
 # A Yöntemi: Değişiklik Notları
 
+## 19.12.2026: Seviye 8 için ara poz (yol haritası Adım 6.2)
+
+Seviye 8'de (dışarıdan geliş) bölümlerin %37'sinde kapıdan park yerine tek bir Reeds-Shepp eğrisi çarpışmasız geçemiyordu.
+Doğrudan yol bulunamazsa artık koridorda bir ara pozdan geçiliyor: başlangıç → ara poz → park yeri.
+
+- `vehicle.aisle_waypoints()`: koridorun ortasında (y = 0), x = 12 … −12 arası 1.5 m aralıkla, iki yöne bakan ara pozlar.
+- `rs_planner.plan_via()`: her ara poz için iki parçayı ayrı ayrı planlıyor (ikisi de çarpışma kontrollü),
+  toplam maliyeti en küçük olanı seçiyor. `rs_planner.concat()` iki yolu uç uca ekliyor.
+- `ClassicAgent`: önce doğrudan plan, olmazsa ara pozlu plan. Ara pozlu yollarda vites değişimi başına 5 m ek maliyet var;
+  yoksa planlayıcı ara pozda gereksiz küçük ileri-geri manevralar seçiyordu.
+
+Sonuç (ayar kümesi, seed 100–199): seviye 8'de başarı 63 → 100. Vites değişimi ortalaması 0.14, park süresi ortalama 21.6 s.
+Diğer seviyeler (0, 3, 6, 7) yine 100/100.
+
+Planlama süresi seviye 8'de ortalama ~400 ms'ye çıktı (ara pozların hepsi çarpışma kontrolüyle deneniyor). Sadece bölüm başında bir kez.
+
 ## 19.12.2026: Değerlendirme betiği (yol haritası Adım 5, 2. kısım)
 
 `run_a.py`: `ClassicAgent`'ı Emircan'ın `evaluate.py` döngüsüyle çalıştırıyor. Argümanlar da aynı (`--level`, `--episodes 100`, `--seed-start 100000`, `--reward shaped`).

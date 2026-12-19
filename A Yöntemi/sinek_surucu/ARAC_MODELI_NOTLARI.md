@@ -57,7 +57,7 @@ Sabit park yerine 40 rastgele başlangıçtan yollar: `rs_yollar.png` (testi ça
 - Park etmiş araç arttıkça en kısa yolun çarpma ihtimali artıyor (%9–16), ama 0–7. seviyelerde her bölümde çarpışmasız bir aday var.
   Yani çarpışma kontrolü (`is_free`) eklenince planlama tarafı bu seviyelerde yeterli.
 - Seviye 8'de (dışarıdan geliş) bölümlerin %37'sinde hiçbir Reeds-Shepp adayı kapıdan geçemiyor. Tek RS eğrisi yetmiyor;
-  kapının içinde bir ara poza planlayıp oradan park yerine ikinci bir plan yapmak gerekecek (yol haritası Adım 6.2: ara poz).
+  kapının içinde bir ara poza planlayıp oradan park yerine ikinci bir plan yapmak gerekiyor. Bu eklendi (`plan_via`), sonuç `DEGISIKLIKLER.md` içinde.
 
 ## 4. Sonraki adım
 

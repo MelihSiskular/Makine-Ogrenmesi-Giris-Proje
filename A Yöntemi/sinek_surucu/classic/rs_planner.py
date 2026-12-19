@@ -464,3 +464,31 @@ def plan_best(start: vh.State, goals: list[vh.State],
     if is_free is not None:
         cands = [p for p in cands if is_free(p)]
     return min(cands, key=lambda p: p.L + cusp_cost * p.n_cusps) if cands else None
+
+
+def concat(a: RSPath, b: RSPath) -> RSPath:
+    """İki yolu uç uca ekler (b, a'nın bittiği pozdan başlamalı)."""
+    return RSPath(ctypes=a.ctypes + b.ctypes, lengths=a.lengths + b.lengths, L=a.L + b.L,
+                  x=np.concatenate([a.x, b.x[1:]]), y=np.concatenate([a.y, b.y[1:]]),
+                  yaw=np.concatenate([a.yaw, b.yaw[1:]]),
+                  directions=np.concatenate([a.directions, b.directions[1:]]),
+                  kappa=np.concatenate([a.kappa, b.kappa[1:]]))
+
+
+def plan_via(start: vh.State, waypoints: list[vh.State], goals: list[vh.State],
+             turning_radius: float = TURN_RADIUS, step_size: float = STEP_SIZE,
+             cusp_cost: float = 0.0, is_free=None) -> RSPath | None:
+    """Doğrudan yol yoksa: başlangıç -> ara poz -> hedef. Ara pozlar içinden toplam maliyeti en küçük olanı seçer."""
+    best, best_cost = None, float("inf")
+    for w in waypoints:
+        a = plan_best(start, [w], turning_radius, step_size, cusp_cost, is_free)
+        if a is None:
+            continue
+        b = plan_best(w, goals, turning_radius, step_size, cusp_cost, is_free)
+        if b is None:
+            continue
+        p = concat(a, b)
+        cost = p.L + cusp_cost * p.n_cusps
+        if cost < best_cost:
+            best, best_cost = p, cost
+    return best

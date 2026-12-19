@@ -105,3 +105,9 @@ def collision_checker(env, every: int = 2, margin: float = 0.15):
         finally:
             scene.set_ego_pose(veh.x, veh.y, veh.yaw)
     return is_free
+
+
+def aisle_waypoints() -> list[State]:
+    """Koridorun ortasında (y = 0) ara pozlar, iki yöne de bakan. Doğrudan RS yolu bulunamazsa kullanılır."""
+    xs = np.arange(LOT_HALF_X - 3.0, -LOT_HALF_X + 2.9, -1.5)
+    return [State(float(x), 0.0, yaw) for x in xs for yaw in (math.pi, 0.0)]
