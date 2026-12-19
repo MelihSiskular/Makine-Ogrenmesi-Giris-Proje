@@ -16,6 +16,11 @@ RAY_Z = 0.5
 RAY_START_EPS = 0.02
 FAR = 1000.0                             # where unused parked-car bodies are parked
 
+# ---- entrance (v3): the lot is no longer closed. A gate in the east wall (aisle level) leads to an access road
+GATE_HALF = 2.6                          # half width of gate / road (m)
+ROAD_LEN = 16.0                          # access road outside the east wall (m), closed by a hedge at its end
+ENTRY_START_X = (LOT_HALF_X + 7.0, LOT_HALF_X + 13.0)   # where the "arrive from outside" level spawns the car
+
 # ---- look (VISUAL ONLY: none of this has a collision shape, rays/collisions/obs are unchanged) ----
 ASPHALT = [0.30, 0.31, 0.34, 1]
 GRASS = [0.36, 0.62, 0.34, 1]
@@ -23,6 +28,9 @@ CURB = [0.80, 0.79, 0.74, 1]
 WALL = [0.84, 0.82, 0.77, 1]
 LINE = [0.97, 0.97, 0.97, 1]
 CENTER_LINE = [0.96, 0.80, 0.22, 1]
+BARRIER = [0.80, 0.80, 0.77, 1]
+HEDGE = [0.17, 0.44, 0.20, 1]
+TRUNK = [0.36, 0.24, 0.14, 1]
 GOAL_FILL = [0.12, 0.85, 0.35, 1]
 GOAL_EDGE = [0.80, 1.00, 0.85, 1]
 EGO_BLUE = [0.10, 0.38, 0.98, 1]
@@ -64,6 +72,11 @@ class ParkingScene:
         return p.createVisualShape(p.GEOM_BOX, halfExtents=[hx, hy, hz], rgbaColor=rgba,
                                    physicsClientId=self.c)
 
+    def _box_vis_off(self, hx, hy, hz, rgba, dz):
+        """Box visual shifted by dz in the body frame (so a tall collision box can look like a low barrier)."""
+        return p.createVisualShape(p.GEOM_BOX, halfExtents=[hx, hy, hz], rgbaColor=rgba,
+                                   visualFramePosition=[0, 0, dz], physicsClientId=self.c)
+
     def _car_visual(self, body_rgba, stripe=False):
         """Car-like visual: body, glass cabin, roof, 4 wheels, head/tail lights (11 shapes, visual only).
         Frame: base origin = center of the collision box (z=0.7 above ground), +x = front."""
@@ -102,6 +115,10 @@ class ParkingScene:
                 shapes.append(([0.06, SLOT_D / 2, 0.005], [-10.0 + SLOT_W * i, y0, 0.006], LINE))
         for k in range(12):                                                                 # dashed aisle line
             shapes.append(([0.6, 0.06, 0.005], [-13.2 + 2.4 * k, 0.0, 0.006], CENTER_LINE))
+        road_cx = LOT_HALF_X + ROAD_LEN / 2 - 0.5
+        shapes.append(([ROAD_LEN / 2 + 0.5, GATE_HALF + 0.35, 0.05], [road_cx, 0, -0.05], ASPHALT))   # access road
+        for k in range(6):                                                                  # road centre dashes
+            shapes.append(([0.6, 0.06, 0.005], [LOT_HALF_X + 2.0 + 2.4 * k, 0.0, 0.006], CENTER_LINE))
         for k in range(0, len(shapes), 8):
             chunk = shapes[k:k + 8]
             vis = p.createVisualShapeArray(
@@ -110,27 +127,83 @@ class ParkingScene:
                 physicsClientId=c)
             p.createMultiBody(0, -1, vis, [0, 0, 0], physicsClientId=c)
 
-        # decoration outside the lot: bushes along the back (visual only)
-        bush = []
-        for k in range(-7, 8):
-            bush.append((p.GEOM_SPHERE, [0, 0, 0], [2.1 * k, LOT_HALF_Y + 4.6, 0.55],
+        # decoration outside the lot: trees all around + bushes along the back (visual only, no collision)
+        deco = []   # (type, radius, length, pos, rgba)
+        trng = np.random.RandomState(5)
+
+        def tree(x, y, sc_=1.0):
+            leaf = [0.12 + 0.10 * trng.rand(), 0.40 + 0.20 * trng.rand(), 0.14 + 0.08 * trng.rand(), 1]
+            deco.append((p.GEOM_CYLINDER, 0.20 * sc_, 1.8 * sc_, [x, y, 0.9 * sc_], TRUNK))
+            deco.append((p.GEOM_SPHERE, 1.55 * sc_, 0, [x, y, 2.7 * sc_], leaf))
+            deco.append((p.GEOM_SPHERE, 1.05 * sc_, 0, [x + 0.1, y, 3.8 * sc_], [leaf[0] * 0.9, leaf[1] * 1.08, leaf[2], 1]))
+
+        for x in np.arange(-27.0, 27.1, 4.2):                      # north and south rows (two depths)
+            for y in (LOT_HALF_Y + 5.6, -LOT_HALF_Y - 5.6):
+                tree(x + trng.uniform(-0.8, 0.8), y + trng.uniform(-0.8, 0.8), trng.uniform(0.85, 1.25))
+        for x in np.arange(-24.0, 24.1, 6.5):
+            tree(x + trng.uniform(-1, 1), LOT_HALF_Y + 10.5 + trng.uniform(-1, 1), trng.uniform(1.0, 1.4))
+        for y in np.arange(-12.0, 12.1, 4.0):                      # west side
+            tree(-LOT_HALF_X - 5.2 + trng.uniform(-0.8, 0.8), y + trng.uniform(-0.6, 0.6), trng.uniform(0.85, 1.25))
+        for y in (-12.0, -8.5, 8.5, 12.0):                         # east side (leave the road corridor free)
+            tree(LOT_HALF_X + 5.2 + trng.uniform(-0.8, 0.8), y + trng.uniform(-0.5, 0.5), trng.uniform(0.85, 1.25))
+        for x in np.arange(LOT_HALF_X + 6.0, LOT_HALF_X + ROAD_LEN + 6.0, 4.5):   # along the access road
+            for sy in (1, -1):
+                tree(x + trng.uniform(-0.6, 0.6), sy * (GATE_HALF + 3.4 + trng.uniform(0, 0.8)), trng.uniform(0.8, 1.1))
+        for k in range(-7, 8):                                     # bush row behind the back wall
+            deco.append((p.GEOM_SPHERE, 0.9, 0, [2.1 * k, LOT_HALF_Y + 3.0, 0.55],
                          [0.16 + 0.05 * ((k * 7) % 3), 0.45 + 0.06 * ((k * 5) % 3), 0.18, 1]))
-        for k in range(0, len(bush), 8):
-            chunk = bush[k:k + 8]
+        for k in range(0, len(deco), 8):
+            chunk = deco[k:k + 8]
             vis = p.createVisualShapeArray(
-                shapeTypes=[b[0] for b in chunk], halfExtents=[b[1] for b in chunk],
-                radii=[0.9] * len(chunk), visualFramePositions=[b[2] for b in chunk],
-                rgbaColors=[b[3] for b in chunk], physicsClientId=c)
+                shapeTypes=[d[0] for d in chunk], halfExtents=[[0, 0, 0]] * len(chunk),
+                radii=[d[1] for d in chunk], lengths=[d[2] or 0.2 for d in chunk],
+                visualFramePositions=[d[3] for d in chunk], rgbaColors=[d[4] for d in chunk],
+                physicsClientId=c)
             p.createMultiBody(0, -1, vis, [0, 0, 0], physicsClientId=c)
 
-        # walls (collision + visual)
+        # walls (collision + visual); the east wall has a gate of width 2*GATE_HALF at aisle level
         t, h = 0.25, 1.0
-        for (cx, cy, hx, hy) in [(LOT_HALF_X + t, 0, t, LOT_HALF_Y + 2 * t),
+        wy0, wy1 = GATE_HALF, LOT_HALF_Y + 2 * t
+        for (cx, cy, hx, hy) in [(LOT_HALF_X + t, (wy0 + wy1) / 2, t, (wy1 - wy0) / 2),
+                                 (LOT_HALF_X + t, -(wy0 + wy1) / 2, t, (wy1 - wy0) / 2),
                                  (-LOT_HALF_X - t, 0, t, LOT_HALF_Y + 2 * t),
                                  (0, LOT_HALF_Y + t, LOT_HALF_X + 2 * t, t),
                                  (0, -LOT_HALF_Y - t, LOT_HALF_X + 2 * t, t)]:
             p.createMultiBody(0, self._box_col(hx, hy, h), self._box_vis(hx, hy, h, WALL),
                               [cx, cy, h], physicsClientId=c)
+        # access road: concrete barriers on both sides (collision box 1.2 m tall for the sensors, looks 0.55 m tall)
+        rx0, rx1 = LOT_HALF_X + 2 * t, LOT_HALF_X + ROAD_LEN
+        for sy in (1, -1):
+            hx, hy = (rx1 - rx0) / 2, 0.2
+            p.createMultiBody(0, self._box_col(hx, hy, 0.6), self._box_vis_off(hx, hy, 0.275, BARRIER, -0.325),
+                              [(rx0 + rx1) / 2, sy * (GATE_HALF + 0.2), 0.6], physicsClientId=c)
+        p.createMultiBody(0, self._box_col(t, GATE_HALF + 0.4, h), self._box_vis(t, GATE_HALF + 0.4, h, HEDGE),
+                          [rx1 + t, 0, h], physicsClientId=c)                                    # hedge closes the road
+
+        # gate frame, "P" sign, open boom barrier and a ticket booth (visual only)
+        g = []   # (halfExtents, pos, rgba)
+        gx = LOT_HALF_X + 0.9
+        for sy in (1, -1):
+            g.append(([0.22, 0.22, 1.7], [gx, sy * (GATE_HALF + 0.45), 1.7], [0.85, 0.84, 0.80, 1]))     # pillars
+        g.append(([0.28, GATE_HALF + 0.7, 0.2], [gx, 0, 3.5], [0.85, 0.84, 0.80, 1]))                     # beam
+        for sx_ in (-0.3, 0.3):                                                                             # sign, both faces
+            g.append(([0.04, 1.0, 0.5], [gx + sx_, 0, 3.5], [0.10, 0.30, 0.80, 1]))
+            q = 1 if sx_ > 0 else -1
+            for (hy_, hz_, py_, pz_) in ((0.07, 0.30, -0.18 * q, 3.5), (0.28, 0.07, 0.04 * q, 3.72),
+                                          (0.28, 0.07, 0.04 * q, 3.42), (0.07, 0.17, 0.28 * q, 3.57)):    # letter P
+                g.append(([0.05, hy_, hz_], [gx + sx_ + (0.04 if q > 0 else -0.04), py_, pz_], [1, 1, 1, 1]))
+        bx, by = LOT_HALF_X + 4.2, GATE_HALF + 1.6
+        g.append(([0.15, 0.15, 0.55], [bx, by - 1.0, 0.55], [0.85, 0.12, 0.12, 1]))                      # boom post
+        g.append(([0.05, 0.05, 1.0], [bx, by - 1.0, 1.7], [0.97, 0.97, 0.97, 1]))                        # boom (open)
+        g.append(([1.0, 0.8, 1.15], [bx + 1.6, by + 0.3, 1.15], [0.93, 0.90, 0.82, 1]))                  # booth
+        g.append(([0.55, 0.82, 0.30], [bx + 0.62, by + 0.3, 1.45], [0.10, 0.13, 0.18, 1]))               # booth window
+        g.append(([1.35, 1.15, 0.08], [bx + 1.6, by + 0.3, 2.38], [0.82, 0.18, 0.16, 1]))                # booth roof
+        for k in range(0, len(g), 8):
+            chunk = g[k:k + 8]
+            vis = p.createVisualShapeArray(
+                shapeTypes=[p.GEOM_BOX] * len(chunk), halfExtents=[q[0] for q in chunk],
+                visualFramePositions=[q[1] for q in chunk], rgbaColors=[q[2] for q in chunk], physicsClientId=c)
+            p.createMultiBody(0, -1, vis, [0, 0, 0], physicsClientId=c)
 
         # pool of parked cars (one per slot); unused ones are parked far away
         self.parked = []

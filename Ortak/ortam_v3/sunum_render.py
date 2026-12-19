@@ -98,7 +98,9 @@ def level_scene(scene, lv, rng):
     others = [i for i in range(sc.N_SLOTS) if i != goal]
     occ = set(rng.choice(others, size=min(lv.n_parked, len(others)), replace=False).tolist())
     scene.set_layout(goal, occ)
-    if lv.random_start:
+    if lv.start_outside:
+        x, y, yaw = rng.uniform(*sc.ENTRY_START_X), rng.uniform(-0.8, 0.8), math.pi + rng.uniform(-0.2, 0.2)
+    elif lv.random_start:
         x, y, yaw = rng.uniform(-12, 12), rng.uniform(-3, 3), rng.uniform(-math.pi, math.pi)
     else:
         sx, sy, syaw = sc.SLOTS[goal]
@@ -120,13 +122,21 @@ if __name__ == "__main__":
     # ana gorsel: kalabalik otopark, ego hedefe yaklasirken
     scene.set_layout(3, {0, 1, 2, 5, 6, 9, 11, 12, 14})
     scene.set_ego_pose(-5.2, 1.6, 0.35)
-    cv2.imwrite(os.path.join(out, "ana_gorsel.png"), render(scene, target=(0, -1, 0), dist=36, yaw=22, pitch=-33, fov=36))
-    # seviyeler: 8 panel
+    cv2.imwrite(os.path.join(out, "ana_gorsel.png"), render(scene, target=(3, 0, 0), dist=40, yaw=20, pitch=-41, fov=36))
+    # giris sahnesi: disaridan gelen arac
+    scene.set_layout(3, {1, 6, 12})
+    scene.set_ego_pose(24.5, 0.3, math.pi + 0.04)
+    cv2.imwrite(os.path.join(out, "giris_sahnesi.png"), render(scene, target=(12, -0.5, 0), dist=44, yaw=62, pitch=-30, fov=34))
+    # seviyeler: 9 panel
     tiles = []
     for k, lv in enumerate(LEVELS):
         level_scene(scene, lv, rng)
-        t = render(scene, 960, 540, ss=1.25, target=(0, -1, 0), dist=33, yaw=0, pitch=-50, fov=36)
+        wide = lv.start_outside
+        t = render(scene, 960, 540, ss=1.25, target=(6, -1, 0) if wide else (0, -1, 0), dist=40 if wide else 33,
+                   yaw=0, pitch=-50, fov=40 if wide else 36)
         tiles.append(label(t, f"{k}: {lv.name}"))
-    grid = np.vstack([np.hstack(tiles[:2]), np.hstack(tiles[2:4]), np.hstack(tiles[4:6]), np.hstack(tiles[6:8])])
+    while len(tiles) % 3:
+        tiles.append(np.zeros_like(tiles[0]))
+    grid = np.vstack([np.hstack(tiles[i:i + 3]) for i in range(0, len(tiles), 3)])
     cv2.imwrite(os.path.join(out, "seviyeler.png"), grid)
     print("tamam")
