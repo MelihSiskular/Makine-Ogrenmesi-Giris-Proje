@@ -7,6 +7,7 @@ def _write_obj(path, tris):
     V, N, F = [], [], []
     for a, b, c in tris:
         a, b, c = map(np.asarray, (a, b, c))
+        b, c = c, b   # flip winding: faces must point outward (otherwise the car looks hollow)
         n = np.cross(b - a, c - a); l = np.linalg.norm(n)
         n = n / l if l > 1e-12 else np.array([0, 0, 1.0])
         base = len(V)
