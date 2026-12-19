@@ -32,10 +32,10 @@ def modern_car_visual(self, body_rgba, stripe=False):
     S.append((p.GEOM_BOX, None, [0.36, 0.60, 0.012], 0, 0, [-1.15 - 0.010, 0, g + 1.14 + 0.012], eul([0, math.radians(-38.7), 0]), D))      # rear window
     for sy_, ph in ((1, 0), (-1, 0)):
         S.append((p.GEOM_BOX, None, [0.60, 0.012, 0.16], 0, 0, [-0.30, sy_ * 0.742, g + 1.12], eul([math.radians(ph), 0, 0]), D))          # side windows
-    for sx in (1.25, -1.25):
-        for sy in (0.80, -0.80):
-            S.append((p.GEOM_CYLINDER, None, None, 0.34, 0.28, [sx, sy, g + 0.34], wheel_q, [0.04, 0.04, 0.045, 1]))
-            S.append((p.GEOM_CYLINDER, None, None, 0.2, 0.30, [sx, sy * 1.005, g + 0.34], wheel_q, [0.78, 0.8, 0.84, 1]))
+    for sx in (0.92, -1.12):
+        for sy in (0.86, -0.86):
+            S.append((p.GEOM_CYLINDER, None, None, 0.26, 0.10, [sx, sy, g + 0.26], wheel_q, [0.04, 0.04, 0.045, 1]))
+            S.append((p.GEOM_CYLINDER, None, None, 0.16, 0.12, [sx, sy * 1.04, g + 0.26], wheel_q, [0.78, 0.8, 0.84, 1]))
     S.append((p.GEOM_BOX, None, [0.04, 0.72, 0.04], 0, 0, [-1.99, 0, g + 0.7], ID, [0.9, 0.05, 0.08, 1]))
     if stripe:
         S.append((p.GEOM_BOX, None, [0.62, 0.10, 0.012], 0, 0, [-0.25, 0, g + 1.402], ID, [0.97, 0.97, 0.97, 1]))
