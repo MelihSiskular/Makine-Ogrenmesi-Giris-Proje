@@ -84,3 +84,24 @@ def footprint(s: State, margin: float = 0.0) -> np.ndarray:
     c, si = math.cos(s.yaw), math.sin(s.yaw)
     pts = np.array([(hl, hw), (hl, -hw), (-hl, -hw), (-hl, hw)])
     return np.column_stack([s.x + c * pts[:, 0] - si * pts[:, 1], s.y + si * pts[:, 0] + c * pts[:, 1]])
+
+
+def collision_checker(env, every: int = 2, margin: float = 0.15):
+    """is_free(path): aracı yol üzerindeki pozlara (ve takip hatası için yanlara `margin` kaydırılmış
+    hallerine) koyup ortamın çarpışma kontrolünü sorar, sonra gerçek pozu geri yükler."""
+    scene = env.unwrapped.scene
+    offsets = (0.0, margin, -margin) if margin > 0 else (0.0,)
+
+    def is_free(path) -> bool:
+        veh = env.unwrapped.veh
+        try:
+            for i in list(range(0, len(path.x), every)) + [len(path.x) - 1]:
+                nx, ny = -math.sin(path.yaw[i]), math.cos(path.yaw[i])
+                for o in offsets:
+                    scene.set_ego_pose(path.x[i] + o * nx, path.y[i] + o * ny, path.yaw[i])
+                    if scene.in_collision():
+                        return False
+            return True
+        finally:
+            scene.set_ego_pose(veh.x, veh.y, veh.yaw)
+    return is_free

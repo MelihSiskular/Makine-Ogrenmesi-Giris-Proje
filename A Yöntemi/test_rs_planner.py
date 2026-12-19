@@ -22,23 +22,6 @@ from Ortak.ortam_v3.curriculum import FIXED_SLOT
 PLOT_SEEDS = range(100, 140)
 
 
-def collision_checker(env, every: int = 3):
-    """Aracı yol üzerindeki pozlara koyup ortamın çarpışma kontrolünü sorar; sonra pozu geri yükler."""
-    scene = env.unwrapped.scene
-
-    def is_free(path: rs.RSPath) -> bool:
-        veh = env.unwrapped.veh
-        try:
-            for i in list(range(0, len(path.x), every)) + [len(path.x) - 1]:
-                scene.set_ego_pose(path.x[i], path.y[i], path.yaw[i])
-                if scene.in_collision():
-                    return False
-            return True
-        finally:
-            scene.set_ego_pose(veh.x, veh.y, veh.yaw)
-    return is_free
-
-
 def draw_lot(ax):
     hx, hy = vh.LOT_HALF_X, vh.LOT_HALF_Y
     ax.plot([-hx, hx, hx, -hx, -hx], [-hy, -hy, hy, hy, -hy], "k-", lw=2)
@@ -73,7 +56,7 @@ def plot_fixed_slot(env):
 
 def stats(env, level: int, n: int) -> bool:
     env.unwrapped.set_level(level)
-    is_free = collision_checker(env)
+    is_free = vh.collision_checker(env, margin=0.0)
     end_ok = shortest_free = any_free = 0
     cusps, lengths = [], []
     for seed in range(100, 100 + n):

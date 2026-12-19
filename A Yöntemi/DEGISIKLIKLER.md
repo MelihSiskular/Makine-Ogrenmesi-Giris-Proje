@@ -1,5 +1,38 @@
 # A Yöntemi: Değişiklik Notları
 
+## 19.12.2026: Takipçi (yol haritası Adım 4)
+
+`sinek_surucu/classic/tracker.py` yazıldı: Stanley (direksiyon), PID (hız) ve segment durum makinesi (TAKİP → DUR → sonraki segment / BİTTİ).
+
+- Stanley: referans nokta hareket yönünde merkezin L önü. Geri giderken yön θ+π alınıp δ'nın işareti çevriliyor
+  (bu modelde geri sürüş, direksiyonu ters ileri sürüşle aynı denklemler). Planlanan yolun L ilerisindeki "referans yol" takip ediliyor.
+- En yakın nokta sadece aktif segmentte ve son indeksten ileri aranıyor.
+- Hız: seyir 1.5 m/s, segmentin son 2.5 m'sinde kalan mesafeyle orantılı yavaşlama (en az 0.3 m/s). Vites değiştirmeden önce araç duruyor, PID integrali sıfırlanıyor.
+- Segment sonu: indeks sona yakın ve (son noktaya < 0.15 m veya son noktayı geçmiş).
+- Parametreler `TrackerParams` içinde (k = 1.0, k_s = 0.5, Kp = 1.5).
+
+`vehicle.collision_checker` (testten taşındı): planlanan yolu ortamın çarpışma kontrolüyle sınıyor. Takip hatası için
+yanlara 0.15 m kaydırılmış pozları da deniyor. Bu pay bazı dar girişlerde tüm yolları elediği için önce paylı,
+yol yoksa paysız planlanıyor.
+
+`test_tracker.py`: planla + takip et, seviye başına istatistik ve `takip_seviye<N>.png` çizimi.
+
+| Seviye | Başarı (100 bölüm) | Ort. süre [s] | Konum hatası [m] | Açı hatası [°] | Vites değişimi |
+|---|---|---|---|---|---|
+| 0 | 100 | 7.0 | 0.06 | 1.3 | 0.00 |
+| 1 | 100 | 10.9 | 0.07 | 1.4 | 0.40 |
+| 2 | 100 | 7.0 | 0.07 | 1.3 | 0.00 |
+| 3 | 100 | 10.9 | 0.08 | 1.4 | 0.43 |
+| 4 | 100 | 11.1 | 0.08 | 1.4 | 0.32 |
+| 5 | 100 | 12.0 | 0.07 | 1.3 | 0.50 |
+| 6 | 100 | 12.2 | 0.07 | 1.3 | 0.40 |
+| 7 | 100 | 12.1 | 0.07 | 1.3 | 0.39 |
+| 8 | 63 | 22.0 | 0.07 | 1.1 | 0.00 |
+
+Seviye 8'deki 37 başarısızlığın hepsi "yol yok" (kapıdan geçen RS yolu yok); takip hatası değil. Bu seed'ler (100–199) ayar kümesi, değerlendirme için değil.
+
+Sıradaki: Adım 5 (`agent.py`, `run_a.py`, metriklerin CSV'ye yazılması) ve seviye 8 için ara poz.
+
 ## 19.12.2026: Ortak ortama geçiş
 
 Grup kararıyla tüm yöntemler Emircan'ın ortamını (`Ortak/ortam_v3`) kullanacak. A yöntemi bu ortama uyarlandı,

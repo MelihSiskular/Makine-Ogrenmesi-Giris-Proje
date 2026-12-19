@@ -61,5 +61,4 @@ Sabit park yerine 40 rastgele başlangıçtan yollar: `rs_yollar.png` (testi ça
 
 ## 4. Sonraki adım
 
-`tracker.py`: Stanley (direksiyon) + PID (hız) + segment durum makinesi. Önce `vehicle.step` üzerinde, sonra ortamda.
-Model ortamla birebir aynı olduğu için iki test arasında fark beklenmiyor; asıl iş vites değişimleri ve son konum hassasiyeti (< 0.5 m, < 10°, hız < 0.3 m/s).
+Takipçi yazıldı, sonuçları `DEGISIKLIKLER.md` içinde. Sıradaki: `agent.py` ve `run_a.py` (yol haritası Adım 5).
