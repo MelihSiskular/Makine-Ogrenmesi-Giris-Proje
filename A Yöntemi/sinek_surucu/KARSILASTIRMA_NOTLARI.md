@@ -20,11 +20,13 @@ Sonuçların karşılaştırılabilir olması için ortamın aynı olması yetmi
 `env.reset(seed=...)` seviyeye göre başlangıç pozunu, hedef park yerini ve park etmiş araçları belirliyor. Aynı seviye ve aynı seed her yöntemde aynı senaryoyu verir.
 Aynı seed ve aynı aksiyonlar birebir aynı sonucu veriyor (test edildi).
 
-| Küme | Seed'ler (öneri) | Kim kullanır |
+Seed'ler Emircan'ın `train.py` ve `evaluate.py` betiklerine göre:
+
+| Küme | Seed'ler | Kim kullanır |
 |---|---|---|
-| Eğitim | 10000 ve üstü (ya da seed vermeden rastgele) | RL eğitimi |
+| Eğitim | `train.py --seed k`: ortamlar `k*1000 + sıra` ile başlıyor, sonraki bölümler ortamın kendi rastgele akışından | RL eğitimi |
 | Ayar (tuning) | 100 – 199 | `tune.py` ile klasik yöntemin parametreleri, RL hiperparametreleri |
-| Değerlendirme | 1000 – 1199 | Sadece final sonuçlar. Hiçbir yöntem bu seed'lerle eğitilmez veya ayarlanmaz |
+| Değerlendirme | 100000'den başlayarak (`evaluate.py --seed-start 100000`, varsayılan 100 bölüm: 100000 – 100099) | Sadece final sonuçlar. Hiçbir yöntem bu seed'lerle eğitilmez veya ayarlanmaz |
 
 Klasik yöntemi değerlendirme seed'leri üzerinde ayarlarsak ölçüt haksız şekilde iyi çıkar. Bu yüzden `tune.py` sadece ayar kümesini kullanacak.
 
@@ -43,13 +45,17 @@ Klasik yöntemi değerlendirme seed'leri üzerinde ayarlarsak ölçüt haksız �
 
 ## 5. Ortak değerlendirme betiği
 
-Tek bir `evaluate(agent, seeds)` fonksiyonu olsun. Her yöntem şu arayüzü sağlasın:
+Emircan'ın `evaluate.py` döngüsü ortak döngü: `env.reset(seed=...)` → her adımda `model.predict(obs, deterministic=True)` → `env.step(action)`.
+Her yöntem SB3 modelleriyle aynı arayüzü sağlıyor:
 
 ```python
-class Agent:
-    def reset(self, env, obs): ...   # bölüm başında (klasik yöntem burada planlar)
-    def act(self, obs) -> np.ndarray: ...   # her adımda aksiyon
+action, _ = agent.predict(obs, deterministic=True)
 ```
+
+Klasik yöntemde bu `ClassicAgent(env)`; yeni bölümü kendisi fark edip planlıyor.
+
+`evaluate.py`'nin özet JSON'undaki adlar herkes için aynı kalsın: `success_rate`, `collision_rate`, `timeout_rate`,
+`mean_park_time_s` (sadece başarılı bölümler), `mean_final_dist_m`, `mean_final_angle_deg`, `mean_return`, `std_return`.
 
 Betik her bölüm için CSV'ye bir satır yazsın:
 

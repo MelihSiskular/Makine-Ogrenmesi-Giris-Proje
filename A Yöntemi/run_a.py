@@ -1,0 +1,194 @@
+"""A yöntemini (ClassicAgent) değerlendirir. Döngü ve özet metrikler Emircan'ın evaluate.py'si ile aynı.
+
+  python run_a.py --level 3
+  python run_a.py --level 6 --episodes 100 --seed-start 100000 --plot 6
+  python run_a.py --level 3 --seed-start 100 --tag ayar        (ayar kümesi)
+
+Çıktılar sonuclar/ altında:
+  A_L<seviye>_<etiket>.csv   bölüm başına bir satır
+  A_L<seviye>_<etiket>.json  özet (evaluate.py ile aynı adlar + A yöntemine özel ekler)
+  A_L<seviye>_<etiket>.png   ilk birkaç bölümün kuşbakışı çizimi
+"""
+import argparse
+import csv
+import json
+import math
+import pathlib
+import time
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Polygon, Rectangle
+import numpy as np
+
+from sinek_surucu.classic import vehicle as vh
+from sinek_surucu.classic.agent import ClassicAgent
+from Ortak.ortam_v3 import ParkingEnv
+from Ortak.ortam_v3.curriculum import LEVELS
+from Ortak.ortam_v3.scene import GATE_HALF, ROAD_LEN
+
+C_FWD, C_REV, C_GOAL = "#257de0", "#f47230", "#00b894"
+C_TEXT, C_MUTED, C_PARKED = "#191919", "#666666", "#c8c8c8"
+
+CSV_COLS = ["method", "level", "seed", "success", "crashed", "truncated", "planned", "steps", "park_time_s",
+            "path_length_m", "gear_changes", "final_pos_err_m", "final_yaw_err_deg", "final_speed",
+            "return", "plan_ms", "step_time_ms"]
+
+
+def run_episode(env, agent, seed, record=False):
+    obs, _ = env.reset(seed=seed)
+    ret, done, info, n, t_act = 0.0, False, {}, 0, 0.0
+    s = vh.State.from_env(env)
+    start, trace, length = s, [(s.x, s.y)], 0.0
+    while not done:
+        t0 = time.perf_counter()
+        action, _ = agent.predict(obs, deterministic=True)
+        t_act += time.perf_counter() - t0
+        obs, r, te, tr, info = env.step(action)
+        ret += r
+        n += 1
+        done = te or tr
+        s2 = vh.State.from_env(env)
+        length += math.hypot(s2.x - s.x, s2.y - s.y)
+        s = s2
+        trace.append((s.x, s.y))
+    t_act -= agent.plan_time_ms / 1000   # planlama ayrı yazılıyor
+    row = {
+        "method": "A", "level": env.unwrapped.level, "seed": seed,
+        "success": int(info["is_success"]), "crashed": int(info["collision"]), "truncated": int(info["timeout"]),
+        "planned": int(agent.path is not None), "steps": info["steps"],
+        "park_time_s": round(info["steps"] * vh.DT, 2), "path_length_m": round(length, 3),
+        "gear_changes": agent.n_gear_changes, "final_pos_err_m": round(float(info["dist_err"]), 4),
+        "final_yaw_err_deg": round(math.degrees(info["angle_err"]), 3), "final_speed": round(float(info["speed"]), 4),
+        "return": round(ret, 3), "plan_ms": round(agent.plan_time_ms, 2),
+        "step_time_ms": round(t_act * 1000 / max(n, 1), 4),
+    }
+    extra = None
+    if record:
+        extra = {"start": start, "end": s, "trace": np.array(trace), "path": agent.path,
+                 "goal_slot": env.unwrapped.goal_slot, "occupied": set(env.unwrapped.occupied)}
+    return row, extra
+
+
+def summarize(rows, level, seed_start):
+    A = lambda k: np.array([r[k] for r in rows], dtype=float)
+    succ = A("success").astype(bool)
+    on_succ = lambda k: float(A(k)[succ].mean()) if succ.any() else None
+    return {
+        "method": "A (Reeds-Shepp + Stanley/PID)", "level": level, "level_name": LEVELS[level].name, "episodes": len(rows),
+        "seed_start": seed_start,
+        "success_rate": float(succ.mean()), "collision_rate": float(A("crashed").mean()),
+        "timeout_rate": float(A("truncated").mean()),
+        "mean_park_time_s": on_succ("park_time_s"),
+        "mean_final_dist_m": float(A("final_pos_err_m").mean()),
+        "mean_final_angle_deg": float(A("final_yaw_err_deg").mean()),
+        "mean_return": float(A("return").mean()), "std_return": float(A("return").std()),
+        # A yöntemine özel
+        "no_path_rate": float(1 - A("planned").mean()),
+        "mean_path_length_m": on_succ("path_length_m"),
+        "mean_gear_changes": on_succ("gear_changes"),
+        "mean_plan_ms": float(A("plan_ms").mean()),
+        "mean_step_time_ms": float(A("step_time_ms").mean()),
+    }
+
+
+def car_patch(s, **kw):
+    return Polygon(vh.footprint(s), closed=True, **kw)
+
+
+def draw_episode(ax, row, ep):
+    hx, hy = vh.LOT_HALF_X, vh.LOT_HALF_Y
+    wall = dict(color=C_TEXT, lw=1.5)
+    ax.plot([hx, hx, -hx, -hx, hx], [GATE_HALF, hy, hy, -hy, -hy], **wall)
+    ax.plot([hx, hx], [-hy, -GATE_HALF], **wall)
+    ax.plot([hx, hx + ROAD_LEN], [GATE_HALF, GATE_HALF], color=C_MUTED, lw=1)
+    ax.plot([hx, hx + ROAD_LEN], [-GATE_HALF, -GATE_HALF], color=C_MUTED, lw=1)
+    for i, (sx, sy, syaw) in enumerate(vh.SLOTS):
+        goal = i == ep["goal_slot"]
+        ax.add_patch(Rectangle((sx - vh.SLOT_W / 2, sy - vh.SLOT_D / 2), vh.SLOT_W, vh.SLOT_D,
+                               fill=goal, facecolor=C_GOAL if goal else "none", alpha=0.25 if goal else 1,
+                               edgecolor=C_GOAL if goal else "0.85", lw=1.2 if goal else 0.6))
+        if i in ep["occupied"]:
+            ax.add_patch(car_patch(vh.State(sx, sy, syaw), facecolor=C_PARKED, edgecolor="none"))
+    if ep["path"] is not None:
+        for piece in ep["path"].split_by_direction():
+            ax.plot(piece.x, piece.y, "--", color=C_FWD if piece.directions[0] > 0 else C_REV, lw=2)
+    tr = ep["trace"]
+    ax.plot(tr[:, 0], tr[:, 1], "-", color=C_TEXT, lw=1)
+    ax.add_patch(car_patch(ep["start"], facecolor="none", edgecolor=C_TEXT, lw=1.2, ls=":"))
+    ax.add_patch(car_patch(ep["end"], facecolor="none", edgecolor=C_TEXT, lw=1.5))
+    res = "başarı" if row["success"] else "çarpışma" if row["crashed"] else "yol yok" if not row["planned"] else "süre aşımı"
+    ax.set_title(f"seed {row['seed']}: {res}, {row['park_time_s']:.1f} s, vites {row['gear_changes']}",
+                 fontsize=9, color=C_TEXT)
+    ax.set_xlim(-hx - 1, hx + (ROAD_LEN if row["level"] == 8 else 1))
+    ax.set_ylim(-hy - 1, hy + 1)
+    ax.set_aspect("equal")
+    ax.tick_params(labelsize=7, colors=C_MUTED)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+
+
+def plot(rows, eps, out, level):
+    k = len(eps)
+    cols = min(k, 3)
+    nr = math.ceil(k / cols)
+    w = 5.5 if level != 8 else 7.5
+    fig, axes = plt.subplots(nr, cols, figsize=(w * cols, 4.6 * nr), squeeze=False)
+    for ax in axes.flat[k:]:
+        ax.axis("off")
+    for ax, (row, ep) in zip(axes.flat, zip(rows, eps)):
+        draw_episode(ax, row, ep)
+    handles = [plt.Line2D([], [], color=C_FWD, ls="--", lw=2, label="plan: ileri"),
+               plt.Line2D([], [], color=C_REV, ls="--", lw=2, label="plan: geri"),
+               plt.Line2D([], [], color=C_TEXT, lw=1, label="aracın izi"),
+               Polygon([[0, 0]], facecolor="none", edgecolor=C_TEXT, ls=":", label="başlangıç"),
+               Polygon([[0, 0]], facecolor="none", edgecolor=C_TEXT, label="bitiş"),
+               Rectangle((0, 0), 1, 1, facecolor=C_GOAL, alpha=0.25, edgecolor=C_GOAL, label="hedef park yeri"),
+               Rectangle((0, 0), 1, 1, facecolor=C_PARKED, label="park etmiş araç")]
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=8)
+    fig.suptitle(f"A yöntemi, seviye {level} ({LEVELS[level].name})", color=C_TEXT)
+    fig.tight_layout(rect=(0, 0.05, 1, 0.97), h_pad=2.5)
+    fig.savefig(out, dpi=110, facecolor="white")
+    plt.close(fig)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--level", type=int, default=0)
+    ap.add_argument("--reward", default="shaped")
+    ap.add_argument("--episodes", type=int, default=100)
+    ap.add_argument("--seed-start", type=int, default=100_000)
+    ap.add_argument("--plot", type=int, default=6, help="çizilecek bölüm sayısı (0: çizme)")
+    ap.add_argument("--tag", default="eval")
+    ap.add_argument("--out-dir", default="sonuclar")
+    args = ap.parse_args()
+
+    env = ParkingEnv(level=args.level, reward_variant=args.reward)
+    agent = ClassicAgent(env)
+    rows, eps = [], []
+    for i in range(args.episodes):
+        row, ep = run_episode(env, agent, args.seed_start + i, record=i < args.plot)
+        rows.append(row)
+        if ep:
+            eps.append(ep)
+    env.close()
+
+    out = pathlib.Path(args.out_dir)
+    out.mkdir(exist_ok=True)
+    base = out / f"A_L{args.level}_{args.tag}"
+    with open(base.with_suffix(".csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=CSV_COLS)
+        w.writeheader()
+        w.writerows(rows)
+    m = summarize(rows, args.level, args.seed_start)
+    base.with_suffix(".json").write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(m, indent=2, ensure_ascii=False))
+    if eps:
+        plot(rows, eps, base.with_suffix(".png"), args.level)
+    print("->", base.with_suffix(".csv"), base.with_suffix(".json"), base.with_suffix(".png") if eps else "")
+
+
+if __name__ == "__main__":
+    main()

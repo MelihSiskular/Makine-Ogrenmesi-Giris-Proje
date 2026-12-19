@@ -1,5 +1,41 @@
 # A Yöntemi: Değişiklik Notları
 
+## 19.12.2026: Değerlendirme betiği (yol haritası Adım 5, 2. kısım)
+
+`run_a.py`: `ClassicAgent`'ı Emircan'ın `evaluate.py` döngüsüyle çalıştırıyor. Argümanlar da aynı (`--level`, `--episodes 100`, `--seed-start 100000`, `--reward shaped`).
+
+```
+python run_a.py --level 6                                  # değerlendirme (seed 100000–100099)
+python run_a.py --level 6 --seed-start 100 --tag ayar      # ayar kümesi
+```
+
+Çıktılar `sonuclar/` altında (git'e girmiyor):
+- `A_L<seviye>_<etiket>.json`: özet. Adlar `evaluate.py` ile aynı (`success_rate`, `collision_rate`, `timeout_rate`, `mean_park_time_s`,
+  `mean_final_dist_m`, `mean_final_angle_deg`, `mean_return`, `std_return`). Ek olarak: `no_path_rate`, `mean_path_length_m`,
+  `mean_gear_changes`, `mean_plan_ms`, `mean_step_time_ms`.
+- `A_L<seviye>_<etiket>.csv`: bölüm başına bir satır (başarı, çarpışma, süre aşımı, park süresi, yol uzunluğu, vites değişimi,
+  bitiş konum/açı hatası, bölüm ödülü, planlama ve adım süresi).
+- `A_L<seviye>_<etiket>.png`: ilk 6 bölümün kuşbakışı çizimi. Park etmiş araçlar, hedef park yeri, plan (ileri/geri), aracın izi,
+  başlangıç ve bitişte aracın gövdesi görünüyor. Seviye 8'de giriş yolu da çiziliyor.
+
+Not: Ortamdaki seviye numarası ile seviye adı farklı (ör. seviye 6 = `L3_many_cars`). JSON'da ikisi de yazıyor.
+
+Ayar kümesinde deneme: seviye 6, 30 bölüm, %100 başarı, ortalama 11.3 s, adım başına hesaplama 0.02 ms, planlama ~17 ms.
+
+## 19.12.2026: Ajan (yol haritası Adım 5, 1. kısım)
+
+`sinek_surucu/classic/agent.py`: `ClassicAgent`, planlama ve takibi tek sınıfta topluyor. Arayüzü SB3 modelleriyle aynı:
+`action, _ = agent.predict(obs, deterministic=True)`. Emircan'ın `evaluate.py` döngüsüne (`env.reset` → `predict` → `env.step`) model yerine konabiliyor.
+
+- Ajan ortamı kurarken alıyor (`ClassicAgent(env)`), çünkü pozu, hedefi ve engelleri ortamdan okuyor.
+- Yeni bölüm, ortamın adım sayacı 0'a dönünce anlaşılıyor ve yeniden planlanıyor. Ayrıca `reset()` çağırmak gerekmiyor.
+- Yol bulunamazsa araç duruyor (bölüm süre aşımıyla bitiyor).
+- `plan_time_ms`: bölüm başındaki planlama süresi. `n_gear_changes`: vites değişimi sayısı.
+
+Değerlendirme seed'leri Emircan'ın `evaluate.py`'sine uyduruldu: 100000'den başlıyor (varsayılan 100 bölüm). `KARSILASTIRMA_NOTLARI.md` §2 ve §5 buna göre güncellendi; ortak arayüz artık `predict(obs)`, özet metrik adları `evaluate.py`'deki gibi.
+
+Emircan'ın döngüsüyle deneme (seed 100–199): seviye 3 ve 6'da 100/100 başarı, ortalama bölüm ödülü 38.5 ve 39.0, planlama ~18 ms.
+
 ## 19.12.2026: Takipçi (yol haritası Adım 4)
 
 `sinek_surucu/classic/tracker.py` yazıldı: Stanley (direksiyon), PID (hız) ve segment durum makinesi (TAKİP → DUR → sonraki segment / BİTTİ).
