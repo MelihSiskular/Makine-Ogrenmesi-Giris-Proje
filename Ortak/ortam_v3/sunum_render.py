@@ -63,6 +63,17 @@ def hide_wall(scene, side):
             p.resetBasePositionAndOrientation(b, [sc.FAR, sc.FAR, 1.0], [0, 0, 0, 1], physicsClientId=scene.c)
 
 
+def hide_lot_walls(scene):
+    """Sunum icin: otoparki cevreleyen tum duvarlari goruntuden kaldir (yol bariyerleri ve cali kalir)."""
+    for b in range(p.getNumBodies(physicsClientId=scene.c)):
+        cs = p.getCollisionShapeData(b, -1, physicsClientId=scene.c)
+        if not cs or cs[0][2] != p.GEOM_BOX:
+            continue
+        pos, _ = p.getBasePositionAndOrientation(b, physicsClientId=scene.c)
+        if abs(pos[2] - 1.0) < 0.01 and (abs(abs(pos[0]) - sc.LOT_HALF_X - 0.25) < 0.05 or abs(abs(pos[1]) - sc.LOT_HALF_Y - 0.25) < 0.05):
+            p.resetBasePositionAndOrientation(b, [sc.FAR, sc.FAR, 1.0], [0, 0, 0, 1], physicsClientId=scene.c)
+
+
 def sky(h, w, horizon):
     """Vertical gradient: deep blue on top -> pale at the horizon."""
     t = np.clip(np.linspace(0, 1, h)[:, None] / max(horizon, 1e-3), 0, 1)
@@ -121,7 +132,7 @@ def label(img, text):
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     scene = sc.ParkingScene(gui=False)
-    hide_wall(scene, "south")
+    hide_lot_walls(scene)
     rng = np.random.RandomState(11)
     # ana gorsel: kalabalik otopark, ego hedefe yaklasirken
     scene.set_layout(3, {0, 1, 2, 5, 6, 9, 11, 12, 14})
