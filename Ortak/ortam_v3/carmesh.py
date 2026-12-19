@@ -54,7 +54,7 @@ def build(outdir, kind="sedan"):
     _write_obj(os.path.join(outdir, "body.obj"), _loft(rings))
     # glass greenhouse (dark) and roof panel (body colour)
     _write_obj(os.path.join(outdir, "glass.obj"), _frustum(-1.45, 0.85, -0.85, 0.35, 0.80, 0.66, 0.90, 1.38))
-    _write_obj(os.path.join(outdir, "roof.obj"), _frustum(-0.88, 0.38, -0.84, 0.32, 0.67, 0.64, 1.37, 1.43))
+    _write_obj(os.path.join(outdir, "roof.obj"), _frustum(-1.00, 0.48, -0.82, 0.31, 0.71, 0.64, 1.28, 1.43))
     return outdir
 
 if __name__ == "__main__":

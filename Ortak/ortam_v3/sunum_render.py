@@ -25,7 +25,7 @@ def modern_car_visual(self, body_rgba, stripe=False):
     S = []   # (type, file, half_extents, radius, length, pos, orient, rgba)
     S.append((p.GEOM_MESH, MESH_DIR + "/body.obj", None, 0, 0, [0, 0, g], ID, B))
     S.append((p.GEOM_MESH, MESH_DIR + "/glass.obj", None, 0, 0, [0, 0, g], ID, [0.07, 0.09, 0.13, 1]))
-    S.append((p.GEOM_MESH, MESH_DIR + "/roof.obj", None, 0, 0, [0, 0, g], ID, B))
+    S.append((p.GEOM_BOX, None, [0.70, 0.70, 0.04], 0, 0, [-0.25, 0, g + 1.40], ID, B))   # roof panel (solid, covers the glass top)
     for sx in (1.25, -1.25):
         for sy in (0.80, -0.80):
             S.append((p.GEOM_CYLINDER, None, None, 0.34, 0.28, [sx, sy, g + 0.34], wheel_q, [0.04, 0.04, 0.045, 1]))
