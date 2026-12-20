@@ -38,6 +38,7 @@ class ParkingEnv(gym.Env):
         if reward_variant not in rewards.VARIANTS:
             raise ValueError(f"reward_variant must be one of {rewards.VARIANTS}")
         self.level = int(level)
+        self.mix_max = None          # karisik seviye ornekleme kapali (set_level_mix ile acilir)
         self.reward_variant = reward_variant
         self.n_rays = n_rays
         self.render_mode = render_mode
@@ -65,13 +66,22 @@ class ParkingEnv(gym.Env):
     # ---------- public helpers ----------
     def set_level(self, level: int):
         self.level = int(np.clip(level, 0, len(LEVELS) - 1))
+        self.mix_max = None
+
+    def set_level_mix(self, level: int, p_current: float = 0.6):
+        """Egitim icin: her bolumde p_current olasilikla `level`, aksi halde 0..level-1 arasi rastgele seviye.
+        (Onceki seviyelerin unutulmasini onler.) set_level() bunu kapatir."""
+        self.level = int(np.clip(level, 0, len(LEVELS) - 1))
+        self.mix_max, self.p_current = self.level, float(p_current)
 
     # ---------- gym API ----------
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         options = options or {}
-        lv = LEVELS[self.level]
         rng = self.np_random
+        if self.mix_max is not None and self.mix_max > 0:
+            self.level = self.mix_max if rng.random() < self.p_current else int(rng.integers(0, self.mix_max))
+        lv = LEVELS[self.level]
 
         # target slot
         self.goal_slot = int(options.get("slot", rng.integers(N_SLOTS) if lv.random_slot else FIXED_SLOT))
