@@ -1,10 +1,11 @@
-# SAC+HER karsilastirma koşusunu baslatir: A = ortak odul (jerk 0.01), B = jerk kapali. Egitim reposunun kokunden calistir.
+# SAC+HER karsilastirma koşusunu baslatir: A = ortak odul (jerk 0.01), B = jerk kapali; ikisi de hedefe-goreli ozel ag girisi (her_features.py). Egitim reposunun kokunden calistir.
 $ErrorActionPreference = "Stop"
 $py = "$HOME\miniconda3\envs\park\python.exe"
 $u = "https://raw.githubusercontent.com/emircanpalaa/Makine-Ogrenmesi-Giris-Proje/main"
 Invoke-WebRequest "$u/Ortak/ortam_v3/rewards.py" -OutFile env\rewards.py
 Invoke-WebRequest "$u/Ortak/ortam_v3/parking_env.py" -OutFile env\parking_env.py
 Invoke-WebRequest "$u/B%20SAC%20HER%20PPO/train_sac_her.py" -OutFile train_sac_her.py
+Invoke-WebRequest "$u/B%20SAC%20HER%20PPO/her_features.py" -OutFile her_features.py
 Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
 $env:OMP_NUM_THREADS = "4"
 Start-Process $py -ArgumentList "train_sac_her.py --level 0 --timesteps 500000 --run-name sac_her_v1_s0" -RedirectStandardOutput sac_a.log -RedirectStandardError sac_a.err -WindowStyle Hidden

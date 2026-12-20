@@ -13,6 +13,7 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.monitor import Monitor
 
 from env.parking_env import ParkingEnv
+from her_features import GoalRelExtractor
 from env import rewards
 
 
@@ -46,7 +47,7 @@ def main():
                 replay_buffer_kwargs=dict(n_sampled_goal=a.n_sampled_goal, goal_selection_strategy="future"),
                 learning_starts=2000, batch_size=256, buffer_size=1_000_000,
                 gamma=0.98, tau=0.02, learning_rate=1e-3, train_freq=1, gradient_steps=1,
-                policy_kwargs=dict(net_arch=[256, 256]),
+                policy_kwargs=dict(net_arch=[256, 256], features_extractor_class=GoalRelExtractor),
                 verbose=1, seed=a.seed, device=a.device, tensorboard_log=None)
     cbs = [EvalCallback(eval_env, best_model_save_path=out, log_path=out, eval_freq=max(a.eval_freq // a.n_envs, 1),
                         n_eval_episodes=30, deterministic=True),
