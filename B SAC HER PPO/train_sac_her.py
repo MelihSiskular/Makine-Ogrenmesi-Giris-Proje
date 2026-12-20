@@ -13,6 +13,7 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.monitor import Monitor
 
 from env.parking_env import ParkingEnv
+from env import rewards
 
 
 
@@ -26,12 +27,13 @@ def main():
     ap.add_argument("--run-name", default="sac_her_L0_s0")
     ap.add_argument("--runs-dir", default="runs")
     ap.add_argument("--obs-steer", action="store_true")
-    ap.add_argument("--jerk", type=float, default=0.0)
+    ap.add_argument("--jerk", type=float, default=None, help="None -> rewards.W_JERK (ortak)")
     ap.add_argument("--n-sampled-goal", type=int, default=4)
     ap.add_argument("--eval-freq", type=int, default=25_000)
     ap.add_argument("--device", default="cpu")
     a = ap.parse_args()
 
+    print(f"odul surumu {rewards.REWARD_VERSION}: R_TIME={rewards.R_TIME} W_JERK={rewards.W_JERK if a.jerk is None else a.jerk} R_SUCCESS={rewards.R_SUCCESS} R_COLLISION={rewards.R_COLLISION}")
     out = os.path.join(a.runs_dir, a.run_name); os.makedirs(out, exist_ok=True)
     kw = dict(obs_steer=a.obs_steer, jerk_penalty=a.jerk)
     env = make_vec_env(lambda: Monitor(ParkingEnv(level=a.level, goal_env=True, **kw)), n_envs=a.n_envs, seed=a.seed)

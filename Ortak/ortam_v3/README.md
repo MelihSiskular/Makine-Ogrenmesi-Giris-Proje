@@ -21,3 +21,7 @@ Kurulum (eğitim reposu kökünde): `scene.py`, `curriculum.py`, `parking_env.py
 
 UYARI: Geometri değiştiği için eski sonuçlar kapalı otoparka (v1/v2) aittir; v3 ile yeniden eğitim/değerlendirme gerekir.
 Seviye indeksleri v2 ile aynı (0-7), yeni seviye 8.
+
+
+## Ortak odul ve ayarlar (odul surumu v1)
+`rewards.py` odulun TEK kaynagi: R_SUCCESS=30, R_COLLISION=-20, R_TIME=-0.06, W_JERK=0.01 (`jerk_penalty=None` -> W_JERK). Tum ortak kararlar `../ortak_ayarlar.yaml`'da (senaryo eslemesi, test seed/bolum sayisi, gurultu seviyeleri). Degisiklik yalnizca bu klasorde yapilir, `REWARD_VERSION` artar; rapor tablolarinda 'odul surumu v1' yazilir. Kurulum: `rewards.py` + `parking_env.py` -> `env/`.

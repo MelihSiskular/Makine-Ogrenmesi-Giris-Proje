@@ -34,10 +34,10 @@ class ParkingEnv(gym.Env):
 
     def __init__(self, level=0, reward_variant="shaped", n_rays=16,
                  render_mode=None, max_steps=300, seed=None, render_size=(640, 480),
-                 obs_steer=False, jerk_penalty=0.0, obs_noise_std=0.0, pos_noise_std=0.0, goal_env=False):
+                 obs_steer=False, jerk_penalty=None, obs_noise_std=0.0, pos_noise_std=0.0, goal_env=False):
         """Kunye (Sinek Surucu) ile uyum icin secenekler, hepsi varsayilan KAPALI (eski davranis ayni):
         obs_steer      : True -> gozleme son direksiyon komutu eklenir (kunye 4.1), obs 22 -> 23 boyut.
-        jerk_penalty   : >0 -> her adim -jerk_penalty*(|d_steer|+|d_throttle|) (kunye 4.3, asiri direksiyon/gaz degisimi).
+        jerk_penalty   : None -> rewards.W_JERK (ortak deger); 0 -> kapali; >0 -> her adim -jerk_penalty*(|d_steer|+|d_throttle|) (kunye 4.3, asiri direksiyon/gaz degisimi).
         obs_noise_std  : S5 sensor gurultusu. Gozlem bilesenlerine (normalize birimde) N(0, std) eklenir.
         pos_noise_std  : S5 konum belirsizligi (metre). Algilanan hedef-goreli konuma N(0, std) eklenir;
                          yonelim hatasina std/2 rad degil, std*0.1 rad eklenir. info['est_pose'] gurultulu (x,y,yaw) verir.
@@ -58,7 +58,7 @@ class ParkingEnv(gym.Env):
         self.obs_steer = bool(obs_steer)
         self.goal_env = bool(goal_env)
         self._gear, self.n_maneuvers = 0, 0
-        self.jerk_penalty = float(jerk_penalty)
+        self.jerk_penalty = float(rewards.W_JERK if jerk_penalty is None else jerk_penalty)
         self.obs_noise_std = float(obs_noise_std)
         self.pos_noise_std = float(pos_noise_std)
         self._noise_rng = np.random.default_rng()

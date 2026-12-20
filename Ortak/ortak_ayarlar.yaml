@@ -1,0 +1,25 @@
+# Sinek Surucu - ORTAK AYARLAR (A, B, C icin tek kaynak). Degisirse reward_version / env_version artirilir ve grupta duyurulur.
+reward_version: v1
+env_version: v3-kunye10
+reward:                       # Ortak/ortam_v3/rewards.py ile ayni olmali
+  r_success: 30.0
+  r_collision: -20.0
+  r_time: -0.06
+  w_jerk: 0.01
+scenarios:                    # kunye bolum 3.2 -> env seviye indeksi
+  S1: 0                       # bos alan, sabit baslangic
+  S2: 1                       # rastgele baslangic konumu/yonu (sabit slot)
+  S3: 4                       # yanlarda park halinde araclar (2 arac)
+  S4: null                    # paralel park, opsiyonel (yalniz A, B) - ortamda yok
+  S5: [S2, S3]                # S2 ve S3 uzerinde gurultu
+  extra_demo: 8               # disaridan gelen arac (karsilastirmaya girmez, demo)
+test:
+  first_seed: 100000          # egitimde kullanilmaz
+  episodes: 200
+  train_seeds: [0, 1, 2]      # en az 3, mumkunse 5
+noise_levels:                 # S5 dayaniklilik egrisi (oneri; kesinlestirilecek)
+  obs_noise_std: [0.0, 0.02, 0.05, 0.1]
+  pos_noise_std_m: [0.0, 0.1, 0.25, 0.5]
+env_options:
+  obs_steer: false            # kunye 4.1 direksiyon acisi gozlemi; kullanilacaksa herkeste true
+  goal_env: false             # yalniz SAC+HER (B ve C) icin true

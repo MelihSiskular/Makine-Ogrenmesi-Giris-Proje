@@ -15,9 +15,12 @@ import numpy as np
 
 VARIANTS = ("shaped", "dist_only", "sparse", "no_time_penalty", "positive_only")
 
+# ---- ORTAK ODUL AGIRLIKLARI (tek kaynak; A, B, C herkes bunu kullanir. Degisirse REWARD_VERSION artar) ----
+REWARD_VERSION = "v1"
 R_SUCCESS = 30.0
 R_COLLISION = -20.0
-R_TIME = -0.02
+R_TIME = -0.06       # adim cezasi (0.02: L1'de %19, 0.05: %81 basari -> PPO denemeleri)
+W_JERK = 0.01        # direksiyon/gaz degisim cezasi katsayisi (kunye 4.3); ParkingEnv(jerk_penalty=None) bunu kullanir
 ANGLE_WEIGHT = 2.0     # meters-equivalent per radian of angle error (only near the goal)
 ANGLE_RADIUS = 6.0     # angle term fades in inside this distance (m)
 
