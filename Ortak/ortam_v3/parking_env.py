@@ -17,6 +17,7 @@ ANG_TOL = math.radians(10.0)   # rad
 SPEED_TOL = 0.3                # m/s
 MAX_RAY = 15.0                 # m
 GOAL_NORM = 20.0               # m, normalization of relative goal position
+GOAL_POS_NORM = 32.0           # m, HER hedef vektorunde dunya konumu normalizasyonu (giris yolu x~28'e kadar cikar)
 
 
 def wrap_pi(a):
@@ -33,13 +34,19 @@ class ParkingEnv(gym.Env):
 
     def __init__(self, level=0, reward_variant="shaped", n_rays=16,
                  render_mode=None, max_steps=300, seed=None, render_size=(640, 480),
-                 obs_steer=False, jerk_penalty=0.0, obs_noise_std=0.0, pos_noise_std=0.0):
+                 obs_steer=False, jerk_penalty=0.0, obs_noise_std=0.0, pos_noise_std=0.0, goal_env=False):
         """Kunye (Sinek Surucu) ile uyum icin secenekler, hepsi varsayilan KAPALI (eski davranis ayni):
         obs_steer      : True -> gozleme son direksiyon komutu eklenir (kunye 4.1), obs 22 -> 23 boyut.
         jerk_penalty   : >0 -> her adim -jerk_penalty*(|d_steer|+|d_throttle|) (kunye 4.3, asiri direksiyon/gaz degisimi).
         obs_noise_std  : S5 sensor gurultusu. Gozlem bilesenlerine (normalize birimde) N(0, std) eklenir.
         pos_noise_std  : S5 konum belirsizligi (metre). Algilanan hedef-goreli konuma N(0, std) eklenir;
                          yonelim hatasina std/2 rad degil, std*0.1 rad eklenir. info['est_pose'] gurultulu (x,y,yaw) verir.
+        goal_env       : True -> HER icin hedef kosullu Dict gozlem (kunye 4.1): {observation, achieved_goal, desired_goal};
+                         hedef vektoru = [x/32, y/32, cos(2*yaw), sin(2*yaw), v/v_max] (dunya cercevesi, hedef hiz 0; 2*yaw: park ekseni
+                         simetrik, burun-ici/disi ikisi de gecerli). 'observation' hedefe-goreli bilesenleri ICERMEZ
+                         (HER hedefi yeniden etiketler, tutarsizlik olmasin). compute_reward(achieved, desired, info)
+                         sparse: R_TIME + (hedefe ulasildiysa R_SUCCESS) + (info['collision'] ise R_COLLISION) - info['jerk_cost'].
+                         SB3: SAC("MultiInputPolicy", env, replay_buffer_class=HerReplayBuffer, ...). reward_variant yoksayilir.
         Gurultu kendi rastgele uretecini kullanir: ayni seed ayni senaryoyu verir (gurultulu/gurultusuz kiyaslanabilir)."""
         super().__init__()
         assert render_mode in (None, "human", "rgb_array")
@@ -49,6 +56,8 @@ class ParkingEnv(gym.Env):
         self.mix_max = None          # karisik seviye ornekleme kapali (set_level_mix ile acilir)
         self.reward_variant = reward_variant
         self.obs_steer = bool(obs_steer)
+        self.goal_env = bool(goal_env)
+        self._gear, self.n_maneuvers = 0, 0
         self.jerk_penalty = float(jerk_penalty)
         self.obs_noise_std = float(obs_noise_std)
         self.pos_noise_std = float(pos_noise_std)
@@ -70,7 +79,13 @@ class ParkingEnv(gym.Env):
         c, s = np.abs(np.cos(self.ray_angles)), np.abs(np.sin(self.ray_angles))
         self.hull_r = 1.0 / np.maximum(c / (CAR_L / 2), s / (CAR_W / 2))
 
-        self.observation_space = spaces.Box(-1.0, 1.0, (n_rays + 6 + int(self.obs_steer),), np.float32)
+        if self.goal_env:
+            self.observation_space = spaces.Dict({
+                "observation": spaces.Box(-1.0, 1.0, (n_rays + 3 + int(self.obs_steer),), np.float32),
+                "achieved_goal": spaces.Box(-1.0, 1.0, (5,), np.float32),
+                "desired_goal": spaces.Box(-1.0, 1.0, (5,), np.float32)})
+        else:
+            self.observation_space = spaces.Box(-1.0, 1.0, (n_rays + 6 + int(self.obs_steer),), np.float32)
         self.action_space = spaces.Box(-1.0, 1.0, (2,), np.float32)   # [steer, throttle/brake]
 
         self.goal_slot = FIXED_SLOT
@@ -123,6 +138,7 @@ class ParkingEnv(gym.Env):
         self.scene.set_ego_pose(x, y, yaw)
         self.steps = 0
         self.last_action = np.zeros(2, np.float32)
+        self._gear, self.n_maneuvers = 0, 0
         self._noise_rng = np.random.default_rng(None if seed is None else int(seed) + 7919)
         self.prev_err = self._goal_errors()
         return self._get_obs(), {"goal_slot": self.goal_slot, "n_parked": len(occupied)}
@@ -135,11 +151,16 @@ class ParkingEnv(gym.Env):
 
         collision = self.scene.in_collision()
         err = self._goal_errors()
+        prev = self.prev_err
         success = (not collision and err[0] < POS_TOL and abs(err[1]) < ANG_TOL
                    and abs(self.veh.v) < SPEED_TOL)
         jerk = self.jerk_penalty * float(np.abs(a - self.last_action).sum()) if self.jerk_penalty else 0.0
-        reward = rewards.step_reward(self.reward_variant, self.prev_err, err, success, collision) - jerk
         self.last_action = a.copy()
+        g = 1 if self.veh.v > 0.05 else (-1 if self.veh.v < -0.05 else 0)     # vites: ileri/geri (olu bolge 0.05 m/s)
+        if g != 0:
+            if self._gear != 0 and g != self._gear:
+                self.n_maneuvers += 1
+            self._gear = g
         self.prev_err = err
 
         terminated = bool(success or collision)
@@ -147,10 +168,16 @@ class ParkingEnv(gym.Env):
         info = {"is_success": bool(success), "collision": bool(collision),
                 "timeout": truncated, "dist_err": err[0], "angle_err": abs(err[1]),
                 "speed": abs(self.veh.v), "steps": self.steps,
-                "est_pose": self._est_pose()}
+                "est_pose": self._est_pose(), "n_maneuvers": self.n_maneuvers, "jerk_cost": jerk}
+        if self.goal_env:      # odul gercek (gurultusuz) hedeflerden hesaplanir
+            reward = float(self.compute_reward(self._goal_vec(self.veh.x, self.veh.y, self.veh.yaw, self.veh.v),
+                                               self._desired_goal(), info))
+        else:
+            reward = rewards.step_reward(self.reward_variant, prev, err, success, collision) - jerk
+        obs = self._get_obs()
         if self.render_mode == "human":
             self.render()
-        return self._get_obs(), reward, terminated, truncated, info
+        return obs, reward, terminated, truncated, info
 
     def render(self):
         if self.render_mode == "rgb_array":
@@ -168,6 +195,36 @@ class ParkingEnv(gym.Env):
         dist = math.hypot(gx - self.veh.x, gy - self.veh.y)
         return dist, slot_angle_error(self.veh.yaw, gyaw)
 
+    # ---------- HER (hedef kosullu) yardimcilari ----------
+    @staticmethod
+    def _goal_vec(x, y, yaw, v=0.0):
+        return np.array([x / GOAL_POS_NORM, y / GOAL_POS_NORM, math.cos(2 * yaw), math.sin(2 * yaw),
+                         v / VehicleParams().v_max], np.float32)
+
+    def _desired_goal(self):
+        gx, gy, gyaw = SLOTS[self.goal_slot]
+        return self._goal_vec(gx, gy, gyaw, 0.0)
+
+    @staticmethod
+    def goal_reached(achieved, desired):
+        """Hedef vektorlerinden (toplu olabilir): konum < POS_TOL ve yonelim hatasi < ANG_TOL (hiz dahil, carpisma haric)."""
+        a, d = np.atleast_2d(achieved), np.atleast_2d(desired)
+        dist = np.hypot(a[:, 0] - d[:, 0], a[:, 1] - d[:, 1]) * GOAL_POS_NORM
+        dang = np.abs(np.arctan2(a[:, 3], a[:, 2]) - np.arctan2(d[:, 3], d[:, 2]))
+        dang = np.minimum(dang, 2 * np.pi - dang) / 2.0          # yaw hatasi (2*yaw kodlandi)
+        dv = np.abs(a[:, 4] - d[:, 4]) * VehicleParams().v_max
+        return (dist < POS_TOL) & (dang < ANG_TOL) & (dv < SPEED_TOL)
+
+    def compute_reward(self, achieved_goal, desired_goal, info=None, *args):
+        """HER icin seyrek odul (SB3 HerReplayBuffer cagirir; toplu veya tek). Bkz. __init__ aciklamasi."""
+        reached = self.goal_reached(achieved_goal, desired_goal)
+        r = rewards.R_TIME + rewards.R_SUCCESS * reached.astype(np.float64)
+        infos = info if isinstance(info, (list, tuple, np.ndarray)) else [info] * len(r)
+        for i, inf in enumerate(infos):
+            if inf:
+                r[i] += rewards.R_COLLISION * float(bool(inf.get("collision", False))) - float(inf.get("jerk_cost", 0.0))
+        return r if np.ndim(achieved_goal) > 1 else float(r[0])
+
     def _get_obs(self):
         v = self.veh
         rays = self.scene.cast_rays(v.x, v.y, v.yaw, self.ray_angles, self.hull_r, MAX_RAY) / MAX_RAY
@@ -179,13 +236,21 @@ class ParkingEnv(gym.Env):
         if self.pos_noise_std > 0:       # S5 konum belirsizligi: algilanan hedef konumu/yonelimi hatali
             rel = rel + self._noise_rng.normal(0.0, self.pos_noise_std, 2)
             ang = ang + self._noise_rng.normal(0.0, 0.1 * self.pos_noise_std)
-        parts = [rays, [v.v / v.p.v_max, s, c], np.clip(rel / GOAL_NORM, -1, 1), [ang / (math.pi / 2)]]
+        if self.goal_env:       # hedefe-goreli bilesenler yok; hedef bilgisi achieved/desired_goal'dan gelir
+            parts = [rays, [v.v / v.p.v_max, s, c]]
+        else:
+            parts = [rays, [v.v / v.p.v_max, s, c], np.clip(rel / GOAL_NORM, -1, 1), [ang / (math.pi / 2)]]
         if self.obs_steer:
             parts.append([self.last_action[0]])       # son direksiyon komutu (= direksiyon acisi / max_steer)
         obs = np.concatenate(parts)
         if self.obs_noise_std > 0:       # S5 sensor gurultusu
             obs = obs + self._noise_rng.normal(0.0, self.obs_noise_std, obs.shape)
-        return np.clip(obs, -1.0, 1.0).astype(np.float32)
+        obs = np.clip(obs, -1.0, 1.0).astype(np.float32)
+        if self.goal_env:
+            ex, ey, eyaw = self._est_pose()      # algilanan (gurultulu) konum -> achieved_goal
+            return {"observation": obs, "achieved_goal": self._goal_vec(ex, ey, eyaw, v.v),
+                    "desired_goal": self._desired_goal()}
+        return obs
 
     def _est_pose(self):
         """Gurultulu arac konumu tahmini (x, y, yaw): gozlem kullanmayan klasik yontem (A) icin (S5)."""

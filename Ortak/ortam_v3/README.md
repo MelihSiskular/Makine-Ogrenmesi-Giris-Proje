@@ -11,6 +11,9 @@ Tüm yöntemler (A, B, ...) için ortak klasör. Sunum görselleri: `../gorselle
   - `jerk_penalty=w`: her adim `-w*(|d_direksiyon|+|d_gaz|)` (kunye 4.3). Agirlik grupta belirlenip tum yontemlerde ayni olmali.
   - `obs_noise_std=s` (S5 sensor gurultusu, normalize gozlem birimi) ve `pos_noise_std=m` (S5 konum belirsizligi, metre; algilanan hedef konumu/yonelimi). `info["est_pose"]` gurultulu (x,y,yaw) verir: gozlem kullanmayan klasik yontem (A) bunu okuyabilir.
   - Gurultu ayri rastgele uretec kullanir: ayni seed ayni senaryoyu verir, gurultulu/gurultusuz kiyaslanabilir. Test: varsayilanlar eski ortamla birebir ayni (3 seviyede dogrulandi), `check_env` gecer.
+  - `goal_env=True` (kunye v10, 4.1 + SAC+HER): Dict gozlem `{observation, achieved_goal, desired_goal}`; hedef = [x, y, cos2yaw, sin2yaw, hiz] (park ekseni simetrik, hedef hiz 0). `compute_reward` seyrek (R_TIME + basari + carpisma - jerk) ve HER yeniden etiketlemesine uygun. Kullanim: `SAC("MultiInputPolicy", env, replay_buffer_class=HerReplayBuffer, replay_buffer_kwargs=dict(n_sampled_goal=4, goal_selection_strategy="future"))` (SB3 2.9.2'de 3000 adim calisti, `check_env` gecer). Hedefe-goreli bilesenler `observation`da YOK (yeniden etiketle tutarsiz olmasin).
+  - `info["n_maneuvers"]` = ileri-geri vites gecis sayisi (kunye metrigi); `info["dist_err"]` metre (cm = x100).
+  - Kunye v10 senaryo eslemesi (seviye sayisi/indeksi degismedi): S1 = 0, S2 = 1, S3 = 4 (iki yan arac) veya 5, S5 = S2 ve S3 uzerinde `obs_noise_std`/`pos_noise_std`; S4 (paralel, opsiyonel, yalniz A-B) yok.
   - Kurulum: yalnizca `parking_env.py` -> `env/` (rewards.py DEGISMEDI; egitim reposundaki `R_TIME=-0.06` ezilmez).
 - `sunum_render.py` + `carmesh.py`: sunum görselleri (eğitimi etkilemez).
 
