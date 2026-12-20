@@ -32,7 +32,15 @@ class ParkingEnv(gym.Env):
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 10}
 
     def __init__(self, level=0, reward_variant="shaped", n_rays=16,
-                 render_mode=None, max_steps=300, seed=None, render_size=(640, 480)):
+                 render_mode=None, max_steps=300, seed=None, render_size=(640, 480),
+                 obs_steer=False, jerk_penalty=0.0, obs_noise_std=0.0, pos_noise_std=0.0):
+        """Kunye (Sinek Surucu) ile uyum icin secenekler, hepsi varsayilan KAPALI (eski davranis ayni):
+        obs_steer      : True -> gozleme son direksiyon komutu eklenir (kunye 4.1), obs 22 -> 23 boyut.
+        jerk_penalty   : >0 -> her adim -jerk_penalty*(|d_steer|+|d_throttle|) (kunye 4.3, asiri direksiyon/gaz degisimi).
+        obs_noise_std  : S5 sensor gurultusu. Gozlem bilesenlerine (normalize birimde) N(0, std) eklenir.
+        pos_noise_std  : S5 konum belirsizligi (metre). Algilanan hedef-goreli konuma N(0, std) eklenir;
+                         yonelim hatasina std/2 rad degil, std*0.1 rad eklenir. info['est_pose'] gurultulu (x,y,yaw) verir.
+        Gurultu kendi rastgele uretecini kullanir: ayni seed ayni senaryoyu verir (gurultulu/gurultusuz kiyaslanabilir)."""
         super().__init__()
         assert render_mode in (None, "human", "rgb_array")
         if reward_variant not in rewards.VARIANTS:
@@ -40,6 +48,12 @@ class ParkingEnv(gym.Env):
         self.level = int(level)
         self.mix_max = None          # karisik seviye ornekleme kapali (set_level_mix ile acilir)
         self.reward_variant = reward_variant
+        self.obs_steer = bool(obs_steer)
+        self.jerk_penalty = float(jerk_penalty)
+        self.obs_noise_std = float(obs_noise_std)
+        self.pos_noise_std = float(pos_noise_std)
+        self._noise_rng = np.random.default_rng()
+        self.last_action = np.zeros(2, np.float32)
         self.n_rays = n_rays
         self.render_mode = render_mode
         self.render_size = render_size
@@ -56,7 +70,7 @@ class ParkingEnv(gym.Env):
         c, s = np.abs(np.cos(self.ray_angles)), np.abs(np.sin(self.ray_angles))
         self.hull_r = 1.0 / np.maximum(c / (CAR_L / 2), s / (CAR_W / 2))
 
-        self.observation_space = spaces.Box(-1.0, 1.0, (n_rays + 6,), np.float32)
+        self.observation_space = spaces.Box(-1.0, 1.0, (n_rays + 6 + int(self.obs_steer),), np.float32)
         self.action_space = spaces.Box(-1.0, 1.0, (2,), np.float32)   # [steer, throttle/brake]
 
         self.goal_slot = FIXED_SLOT
@@ -108,6 +122,8 @@ class ParkingEnv(gym.Env):
         self.veh.reset(x, y, yaw, 0.0)
         self.scene.set_ego_pose(x, y, yaw)
         self.steps = 0
+        self.last_action = np.zeros(2, np.float32)
+        self._noise_rng = np.random.default_rng(None if seed is None else int(seed) + 7919)
         self.prev_err = self._goal_errors()
         return self._get_obs(), {"goal_slot": self.goal_slot, "n_parked": len(occupied)}
 
@@ -121,14 +137,17 @@ class ParkingEnv(gym.Env):
         err = self._goal_errors()
         success = (not collision and err[0] < POS_TOL and abs(err[1]) < ANG_TOL
                    and abs(self.veh.v) < SPEED_TOL)
-        reward = rewards.step_reward(self.reward_variant, self.prev_err, err, success, collision)
+        jerk = self.jerk_penalty * float(np.abs(a - self.last_action).sum()) if self.jerk_penalty else 0.0
+        reward = rewards.step_reward(self.reward_variant, self.prev_err, err, success, collision) - jerk
+        self.last_action = a.copy()
         self.prev_err = err
 
         terminated = bool(success or collision)
         truncated = bool(not terminated and self.steps >= self._max_steps)
         info = {"is_success": bool(success), "collision": bool(collision),
                 "timeout": truncated, "dist_err": err[0], "angle_err": abs(err[1]),
-                "speed": abs(self.veh.v), "steps": self.steps}
+                "speed": abs(self.veh.v), "steps": self.steps,
+                "est_pose": self._est_pose()}
         if self.render_mode == "human":
             self.render()
         return self._get_obs(), reward, terminated, truncated, info
@@ -155,8 +174,24 @@ class ParkingEnv(gym.Env):
         gx, gy, gyaw = SLOTS[self.goal_slot]
         dx, dy = gx - v.x, gy - v.y
         c, s = math.cos(v.yaw), math.sin(v.yaw)
-        rel = np.array([c * dx + s * dy, -s * dx + c * dy]) / GOAL_NORM          # goal in car frame
-        ang = slot_angle_error(v.yaw, gyaw) / (math.pi / 2)
-        obs = np.concatenate([rays, [v.v / v.p.v_max, s, c], np.clip(rel, -1, 1), [ang]])
-        return obs.astype(np.float32)
+        rel = np.array([c * dx + s * dy, -s * dx + c * dy])                      # goal in car frame (m)
+        ang = slot_angle_error(v.yaw, gyaw)
+        if self.pos_noise_std > 0:       # S5 konum belirsizligi: algilanan hedef konumu/yonelimi hatali
+            rel = rel + self._noise_rng.normal(0.0, self.pos_noise_std, 2)
+            ang = ang + self._noise_rng.normal(0.0, 0.1 * self.pos_noise_std)
+        parts = [rays, [v.v / v.p.v_max, s, c], np.clip(rel / GOAL_NORM, -1, 1), [ang / (math.pi / 2)]]
+        if self.obs_steer:
+            parts.append([self.last_action[0]])       # son direksiyon komutu (= direksiyon acisi / max_steer)
+        obs = np.concatenate(parts)
+        if self.obs_noise_std > 0:       # S5 sensor gurultusu
+            obs = obs + self._noise_rng.normal(0.0, self.obs_noise_std, obs.shape)
+        return np.clip(obs, -1.0, 1.0).astype(np.float32)
+
+    def _est_pose(self):
+        """Gurultulu arac konumu tahmini (x, y, yaw): gozlem kullanmayan klasik yontem (A) icin (S5)."""
+        v = self.veh
+        if self.pos_noise_std <= 0:
+            return (v.x, v.y, v.yaw)
+        n = self._noise_rng.normal(0.0, self.pos_noise_std, 2)
+        return (v.x + float(n[0]), v.y + float(n[1]), v.yaw + float(self._noise_rng.normal(0.0, 0.1 * self.pos_noise_std)))
 

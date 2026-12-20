@@ -6,6 +6,12 @@ Tüm yöntemler (A, B, ...) için ortak klasör. Sunum görselleri: `../gorselle
 - `curriculum.py`: 9 seviye. Yeni son seviye **L5_arrive_from_outside (indeks 8)**: araç dışarıdaki yolda doğar, kapıdan girer, 3 park araçlı neredeyse boş otoparkta rastgele slota park eder (`max_steps=600`).
 - Duvarsız görünüm: `ParkingScene(visible_walls=False)` veya ortam değişkeni `PARK_HIDE_WALLS=1` (PowerShell: `$env:PARK_HIDE_WALLS="1"`). Yalnızca çizimi kaldırır; çarpışma ve ışın sensörü aynı kalır (300 rastgele konumda doğrulandı: ışın farkı 0, çarpışma farkı 0). Varsayılan: duvarlar görünür.
 - `parking_env.py`: `set_level_mix(level, p_current=0.6)` ile karışık seviye örnekleme (unutmayı önler); `set_level()` bunu kapatır. Ayrıca 3 değişiklik (`ENTRY_START_X` import, `start_outside` doğuş dalı, seviye başına `max_steps`). `env/` altına kopyala.
+- **Kunye uyumu (hepsi varsayilan KAPALI, eski sonuclar/model degismez)** - `ParkingEnv(...)` argumanlari:
+  - `obs_steer=True`: gozleme son direksiyon komutu eklenir (kunye 4.1); obs 22 -> 23 (eski modeller yuklenmez).
+  - `jerk_penalty=w`: her adim `-w*(|d_direksiyon|+|d_gaz|)` (kunye 4.3). Agirlik grupta belirlenip tum yontemlerde ayni olmali.
+  - `obs_noise_std=s` (S5 sensor gurultusu, normalize gozlem birimi) ve `pos_noise_std=m` (S5 konum belirsizligi, metre; algilanan hedef konumu/yonelimi). `info["est_pose"]` gurultulu (x,y,yaw) verir: gozlem kullanmayan klasik yontem (A) bunu okuyabilir.
+  - Gurultu ayri rastgele uretec kullanir: ayni seed ayni senaryoyu verir, gurultulu/gurultusuz kiyaslanabilir. Test: varsayilanlar eski ortamla birebir ayni (3 seviyede dogrulandi), `check_env` gecer.
+  - Kurulum: yalnizca `parking_env.py` -> `env/` (rewards.py DEGISMEDI; egitim reposundaki `R_TIME=-0.06` ezilmez).
 - `sunum_render.py` + `carmesh.py`: sunum görselleri (eğitimi etkilemez).
 
 Kurulum (eğitim reposu kökünde): `scene.py`, `curriculum.py`, `parking_env.py` -> `env/`; `sunum_render.py`, `carmesh.py` -> kök.
