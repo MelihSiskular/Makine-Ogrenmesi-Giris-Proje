@@ -28,6 +28,8 @@ def main():
     ap.add_argument("--runs-dir", default="runs")
     ap.add_argument("--obs-steer", action="store_true")
     ap.add_argument("--jerk", type=float, default=None, help="None -> rewards.W_JERK (ortak)")
+    ap.add_argument("--goal-reward", default="sparse", choices=["sparse", "dense"])
+    ap.add_argument("--goal-speed", action="store_true", help="hizi hedef vektorune kat (varsayilan: katma)")
     ap.add_argument("--n-sampled-goal", type=int, default=4)
     ap.add_argument("--eval-freq", type=int, default=25_000)
     ap.add_argument("--device", default="cpu")
@@ -35,14 +37,14 @@ def main():
 
     print(f"odul surumu {rewards.REWARD_VERSION}: R_TIME={rewards.R_TIME} W_JERK={rewards.W_JERK if a.jerk is None else a.jerk} R_SUCCESS={rewards.R_SUCCESS} R_COLLISION={rewards.R_COLLISION}")
     out = os.path.join(a.runs_dir, a.run_name); os.makedirs(out, exist_ok=True)
-    kw = dict(obs_steer=a.obs_steer, jerk_penalty=a.jerk)
+    kw = dict(obs_steer=a.obs_steer, jerk_penalty=a.jerk, goal_reward=a.goal_reward, goal_speed=a.goal_speed)
     env = make_vec_env(lambda: Monitor(ParkingEnv(level=a.level, goal_env=True, **kw)), n_envs=a.n_envs, seed=a.seed)
     eval_env = make_vec_env(lambda: Monitor(ParkingEnv(level=a.level, goal_env=True, **kw)), n_envs=1, seed=a.seed + 1000)
 
     model = SAC("MultiInputPolicy", env,
                 replay_buffer_class=HerReplayBuffer,
                 replay_buffer_kwargs=dict(n_sampled_goal=a.n_sampled_goal, goal_selection_strategy="future"),
-                learning_starts=5000, batch_size=256, buffer_size=1_000_000,
+                learning_starts=2000, batch_size=256, buffer_size=1_000_000,
                 gamma=0.98, tau=0.02, learning_rate=1e-3, train_freq=1, gradient_steps=1,
                 policy_kwargs=dict(net_arch=[256, 256]),
                 verbose=1, seed=a.seed, device=a.device, tensorboard_log=None)

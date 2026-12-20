@@ -34,7 +34,8 @@ class ParkingEnv(gym.Env):
 
     def __init__(self, level=0, reward_variant="shaped", n_rays=16,
                  render_mode=None, max_steps=300, seed=None, render_size=(640, 480),
-                 obs_steer=False, jerk_penalty=None, obs_noise_std=0.0, pos_noise_std=0.0, goal_env=False):
+                 obs_steer=False, jerk_penalty=None, obs_noise_std=0.0, pos_noise_std=0.0, goal_env=False,
+                 goal_reward="sparse", goal_speed=False):
         """Kunye (Sinek Surucu) ile uyum icin secenekler, hepsi varsayilan KAPALI (eski davranis ayni):
         obs_steer      : True -> gozleme son direksiyon komutu eklenir (kunye 4.1), obs 22 -> 23 boyut.
         jerk_penalty   : None -> rewards.W_JERK (ortak deger); 0 -> kapali; >0 -> her adim -jerk_penalty*(|d_steer|+|d_throttle|) (kunye 4.3, asiri direksiyon/gaz degisimi).
@@ -47,6 +48,9 @@ class ParkingEnv(gym.Env):
                          (HER hedefi yeniden etiketler, tutarsizlik olmasin). compute_reward(achieved, desired, info)
                          sparse: R_TIME + (hedefe ulasildiysa R_SUCCESS) + (info['collision'] ise R_COLLISION) - info['jerk_cost'].
                          SB3: SAC("MultiInputPolicy", env, replay_buffer_class=HerReplayBuffer, ...). reward_variant yoksayilir.
+        goal_reward    : 'sparse' (varsayilan) | 'dense' (highway-env tarzi, HER icin yogun deneme).
+        goal_speed     : False (varsayilan) -> hiz hedef vektorunde yok, basari sarti info['speed']'den; True -> hiz da hedefin parcasi.
+                         Test (L0, 25-50k adim): goal_speed=False %27->%40 basari; goal_speed=True+seyrek 350k adimda 0 (ogrenmedi).
         Gurultu kendi rastgele uretecini kullanir: ayni seed ayni senaryoyu verir (gurultulu/gurultusuz kiyaslanabilir)."""
         super().__init__()
         assert render_mode in (None, "human", "rgb_array")
@@ -57,6 +61,8 @@ class ParkingEnv(gym.Env):
         self.reward_variant = reward_variant
         self.obs_steer = bool(obs_steer)
         self.goal_env = bool(goal_env)
+        assert goal_reward in ("sparse", "dense")
+        self.goal_reward, self.goal_speed = goal_reward, bool(goal_speed)
         self._gear, self.n_maneuvers = 0, 0
         self.jerk_penalty = float(rewards.W_JERK if jerk_penalty is None else jerk_penalty)
         self.obs_noise_std = float(obs_noise_std)
@@ -196,8 +202,8 @@ class ParkingEnv(gym.Env):
         return dist, slot_angle_error(self.veh.yaw, gyaw)
 
     # ---------- HER (hedef kosullu) yardimcilari ----------
-    @staticmethod
-    def _goal_vec(x, y, yaw, v=0.0):
+    def _goal_vec(self, x, y, yaw, v=0.0):
+        v = v if self.goal_speed else 0.0       # goal_speed=False: hiz hedef vektorunde yok (sabit 0), hiz sarti info['speed']'den
         return np.array([x / GOAL_POS_NORM, y / GOAL_POS_NORM, math.cos(2 * yaw), math.sin(2 * yaw),
                          v / VehicleParams().v_max], np.float32)
 
@@ -205,21 +211,33 @@ class ParkingEnv(gym.Env):
         gx, gy, gyaw = SLOTS[self.goal_slot]
         return self._goal_vec(gx, gy, gyaw, 0.0)
 
-    @staticmethod
-    def goal_reached(achieved, desired):
+    def goal_reached(self, achieved, desired, speed=None):
         """Hedef vektorlerinden (toplu olabilir): konum < POS_TOL ve yonelim hatasi < ANG_TOL (hiz dahil, carpisma haric)."""
         a, d = np.atleast_2d(achieved), np.atleast_2d(desired)
         dist = np.hypot(a[:, 0] - d[:, 0], a[:, 1] - d[:, 1]) * GOAL_POS_NORM
         dang = np.abs(np.arctan2(a[:, 3], a[:, 2]) - np.arctan2(d[:, 3], d[:, 2]))
         dang = np.minimum(dang, 2 * np.pi - dang) / 2.0          # yaw hatasi (2*yaw kodlandi)
         dv = np.abs(a[:, 4] - d[:, 4]) * VehicleParams().v_max
-        return (dist < POS_TOL) & (dang < ANG_TOL) & (dv < SPEED_TOL)
+        ok = (dist < POS_TOL) & (dang < ANG_TOL) & (dv < SPEED_TOL)
+        if speed is not None:      # goal_speed=False: hiz sarti kaydedilen adimin hizindan
+            ok &= np.asarray(speed) < SPEED_TOL
+        return ok
 
     def compute_reward(self, achieved_goal, desired_goal, info=None, *args):
         """HER icin seyrek odul (SB3 HerReplayBuffer cagirir; toplu veya tek). Bkz. __init__ aciklamasi."""
-        reached = self.goal_reached(achieved_goal, desired_goal)
-        r = rewards.R_TIME + rewards.R_SUCCESS * reached.astype(np.float64)
-        infos = info if isinstance(info, (list, tuple, np.ndarray)) else [info] * len(r)
+        n = len(np.atleast_2d(achieved_goal))
+        infos = info if isinstance(info, (list, tuple, np.ndarray)) else [info] * n
+        spd = None if self.goal_speed else np.array([float((i or {}).get("speed", 0.0)) for i in infos])
+        reached = self.goal_reached(achieved_goal, desired_goal, spd)
+        if self.goal_reward == "dense":     # highway-env tarzi: -k*sqrt(agirlikli hata) + basari/carpisma terimleri
+            a, d = np.atleast_2d(achieved_goal), np.atleast_2d(desired_goal)
+            dist = np.hypot(a[:, 0] - d[:, 0], a[:, 1] - d[:, 1]) * GOAL_POS_NORM
+            dang = np.abs(np.arctan2(a[:, 3], a[:, 2]) - np.arctan2(d[:, 3], d[:, 2]))
+            dang = np.minimum(dang, 2 * np.pi - dang) / 2.0
+            dv = (np.abs(a[:, 4] - d[:, 4]) * VehicleParams().v_max) if self.goal_speed else (spd if spd is not None else 0.0)
+            r = -0.15 * np.sqrt(dist + rewards.ANGLE_WEIGHT * dang + 0.5 * dv) + rewards.R_SUCCESS * reached.astype(np.float64)
+        else:
+            r = rewards.R_TIME + rewards.R_SUCCESS * reached.astype(np.float64)
         for i, inf in enumerate(infos):
             if inf:
                 r[i] += rewards.R_COLLISION * float(bool(inf.get("collision", False))) - float(inf.get("jerk_cost", 0.0))
