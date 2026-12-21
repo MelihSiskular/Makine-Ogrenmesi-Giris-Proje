@@ -108,7 +108,7 @@ def run_check(name: str, graph_path: Path | None) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "model"
             model.save(path)
-            loaded = SAC.load(str(path) + ".zip", device="cpu")
+            loaded = SAC.load(str(path) + ".zip", env=env, device="cpu")
             new_pred, _ = loaded.predict(obs, deterministic=True)
             assert np.allclose(pred, new_pred, atol=1e-6)
         print(
