@@ -47,6 +47,14 @@ class State:
         veh = env.unwrapped.veh
         return cls(veh.x, veh.y, veh.yaw, veh.v)
 
+    @classmethod
+    def measured(cls, env) -> "State":
+        """A'nın algıladığı durum. S5'te (pos_noise_std > 0) konum ve yön gürültülü: ortamın
+        info['est_pose'] için kullandığı tahminin aynısı. Gürültü yoksa from_env ile aynı. Hız gürültüsüz."""
+        u = env.unwrapped
+        x, y, yaw = u._est_pose() if hasattr(u, "_est_pose") else (u.veh.x, u.veh.y, u.veh.yaw)
+        return cls(float(x), float(y), float(yaw), u.veh.v)
+
     def as_array(self) -> np.ndarray:
         return np.array([self.x, self.y, self.yaw, self.v])
 

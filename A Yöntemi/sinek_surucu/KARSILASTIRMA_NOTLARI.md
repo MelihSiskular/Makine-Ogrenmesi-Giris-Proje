@@ -39,7 +39,8 @@ Klasik yöntemi değerlendirme seed'leri üzerinde ayarlarsak ölçüt haksız �
 ## 4. Bilgi farkı raporda yazsın
 
 - RL yöntemleri 22 boyutlu gözlemi kullanıyor (16 ışın, hız, yön, hedefin araca göre konumu, açı hatası).
-- Klasik yöntem aracın ve hedefin pozunu doğrudan ortamdan okuyor (`State.from_env`, `goal_candidates`).
+- Klasik yöntem aracın ve hedefin pozunu doğrudan ortamdan okuyor (`State.measured`, `goal_candidates`).
+  S5'te araç pozu gürültülü (`pos_noise_std`, ortamın `est_pose`'u); `obs_noise_std` A'yı etkilemiyor çünkü A gözlemi kullanmıyor.
   Ayrıca planlamada duvarların ve park etmiş araçların yerini biliyor (çarpışma kontrolü). RL bunu ışınlardan ve deneyerek öğreniyor.
   Bu fark raporda belirtilmeli.
 

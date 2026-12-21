@@ -187,9 +187,8 @@ def main():
     pos_noise = float(noise["pos_noise_std_m"][args.noise_level])
     if args.noise_level:
         name += f"_g{args.noise_level}"
-        print(f"UYARI: A şu an aracın gerçek pozunu okuyor; pos_noise_std={pos_noise} m henüz A'yı etkilemiyor "
-              "(info['est_pose'] desteği eklenecek). obs_noise_std A'yı hiç etkilemez, A gözlemi kullanmıyor.",
-              file=sys.stderr)
+        print(f"Not: A gözlemi kullanmıyor, obs_noise_std={obs_noise} A'yı etkilemez. "
+              f"A'yı etkileyen konum belirsizliği: pos_noise_std={pos_noise} m.", file=sys.stderr)
 
     env = ParkingEnv(level=level, reward_variant=args.reward, obs_noise_std=obs_noise, pos_noise_std=pos_noise)
     agent = ClassicAgent(env)

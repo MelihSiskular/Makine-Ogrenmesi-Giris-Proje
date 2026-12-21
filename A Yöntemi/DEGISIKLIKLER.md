@@ -1,5 +1,43 @@
 # A Yöntemi: Değişiklik Notları
 
+## 21.12.2026: Gürültü dayanıklılığı grafiği (künye 6.3)
+
+`gurultu_a.py`: A'yı yaml'daki S5 senaryolarında (S2, S3) ve her gürültü seviyesinde çalıştırıp grafik çiziyor.
+
+```
+python gurultu_a.py                                        # test seed'leri (100000'den 200 bölüm)
+python gurultu_a.py --seed-start 100 --episodes 100 --tag ayar
+```
+
+- Her nokta için `run_a.py` ile aynı CSV/JSON yazılıyor (`A_S2_g2_test.json` gibi); özet tablo `A_gurultu_<etiket>.csv`.
+- Grafik `A_gurultu_<etiket>.png`: solda başarı oranı ve %95 güven aralığı (Wilson), sağda ortalama bitiş konum hatası ve 50 cm başarı toleransı.
+- x ekseni konum gürültüsü (A'yı etkileyen); gözlem gürültüsü parantez içinde, A'yı etkilemiyor.
+
+Ayar kümesi (100 bölüm/nokta): en yüksek seviyede (0.5 m) S2 %64 [%54–%73], S3 %57 [%47–%66]. 0.25 m'ye kadar %97 ve üstü.
+Final grafik gürültü seviyeleri kesinleşince test seed'leriyle alınacak.
+
+## 21.12.2026: S5 konum belirsizliği A'ya bağlandı
+
+- `vehicle.State.measured(env)`: A'nın algıladığı durum. `pos_noise_std > 0` ise konum ve yön, ortamın `info["est_pose"]` için kullandığı
+  gürültülü tahminden (`_est_pose()`) geliyor; gürültü yoksa gerçek pozla aynı. Hız gürültüsüz (ortam hıza gürültü eklemiyor).
+- `ClassicAgent` hem bölüm başındaki planlamada hem her adımdaki takipte artık `State.measured` kullanıyor.
+  `State.from_env` (gerçek poz) sadece testlerde ve `run_a.py`'nin ölçümlerinde (yol uzunluğu, iz çizimi) kalıyor.
+- `obs_noise_std` A'yı etkilemiyor, çünkü A gözlemi kullanmıyor. Raporda belirtilmeli.
+- A'da filtre veya yeniden planlama yok (künyede yok). Gürültüde takip biraz yanlış yerde bitince araç durup bekliyor; bu bölümler süre aşımıyla bitiyor.
+
+Ayar kümesi (seed 100–199, 100 bölüm), yaml'daki gürültü seviyeleri:
+
+| Gürültü (obs / konum) | S2 başarı | S2 bitiş konum hatası | S3 başarı | S3 çarpışma | S3 bitiş konum hatası |
+|---|---|---|---|---|---|
+| 0 / 0 m | 100 | 0.07 m | 100 | 0 | 0.07 m |
+| 0.02 / 0.1 m | 100 | 0.09 m | 100 | 0 | 0.10 m |
+| 0.05 / 0.25 m | 99 | 0.18 m | 97 | 1 | 0.17 m |
+| 0.1 / 0.5 m | 64 | 0.29 m | 57 | 2 | 0.40 m |
+
+Başarısızlıkların çoğu süre aşımı (araç hedefin yakınında ama tolerans dışında duruyor). Gürültü seviyeleri yaml'da hâlâ öneri; final sayılar kesinleşince test seed'leriyle alınacak.
+
+Not: `_est_pose()` ortamda alt çizgili (iç) bir fonksiyon. Emircan'dan bunu `reset` bilgisine de koymasını ya da açık bir isimle vermesini istemek iyi olur; ad değişirse `State.measured` gürültüsüz poza düşer.
+
 ## 21.12.2026: run_a.py ortak ayarlara (Ortak/ortak_ayarlar.yaml) bağlandı
 
 Emircan'ın ortak ayar dosyası tek kaynak oldu; `run_a.py` artık senaryo eşlemesini, test seed'lerini, bölüm sayısını ve gürültü seviyelerini oradan okuyor.

@@ -2,7 +2,7 @@
 
 SB3 modelleriyle aynı arayüz: action, _ = agent.predict(obs, deterministic=True).
 B yönteminin değerlendirme döngüsüne (env.reset -> predict -> env.step) doğrudan konabilir.
-Planlama için aracın pozunu, hedefi ve engelleri ortamdan okuyor (bkz. KARSILASTIRMA_NOTLARI.md §4),
+Aracın pozunu (S5'te gürültülü, State.measured), hedefi ve engelleri ortamdan okuyor (bkz. KARSILASTIRMA_NOTLARI.md §4),
 bu yüzden ortamı kurarken alıyor. Yeni bölüm ortamın adım sayacı 0'a dönünce anlaşılıp yeniden planlanıyor.
 """
 import time
@@ -30,7 +30,7 @@ class ClassicAgent:
     def reset(self) -> bool:
         """Bölüm başında: pozları oku, RS planla, takipçiyi kur. Yol bulunamazsa False."""
         t0 = time.perf_counter()
-        start, goals = vh.State.from_env(self.env), vh.goal_candidates(self.env)
+        start, goals = vh.State.measured(self.env), vh.goal_candidates(self.env)
         self.path = None
         for m in self.margins:
             is_free = vh.collision_checker(self.env, margin=m)
@@ -53,7 +53,7 @@ class ClassicAgent:
         if steps == 0 and self._last_steps != 0:
             self.reset()
         self._last_steps = steps
-        s = vh.State.from_env(self.env)
+        s = vh.State.measured(self.env)
         if self.tracker is None:            # yol yok: dur
             return vh.to_action(0.0, -self.params.kp * s.v, s.v), state
         delta, accel = self.tracker.step(s)

@@ -49,12 +49,13 @@ değiştirilmeden `Ortak/ortam_v3/` içine kopyalandı. Ortam bu repoda tek baş
 Rastgele başlangıç: x ∈ [−12, 12], y ∈ [−3, 3], yön rastgele. Bölüm 300 adım (30 s), seviye 8'de 600 adım.
 `reset(options={"slot": k, "start": (x, y, yaw), "n_parked": n})` ile senaryo elle de verilebilir.
 
-Künyedeki S1–S5 ile eşleme henüz grupta kararlaştırılmadı (yaklaşık: S1 ≈ 0, S2 ≈ 3, S3 ≈ 4–7, S4 ve S5 yok).
+Künyedeki S1–S5 eşlemesi `Ortak/ortak_ayarlar.yaml`'da: S1 = 0, S2 = 1, S3 = 4, S5 = S2 ve S3 üzerinde gürültü, S4 (paralel park) yok. Seviye 8 sadece gösterim, karşılaştırmaya girmiyor.
 
 ## 4. Gözlem
 
 22 boyutlu vektör, hepsi [−1, 1]: 16 ışın mesafesi (/15 m), hız (/5), sin(yön), cos(yön), hedefin araç çerçevesindeki konumu (/20 m), park yeri eksenine açı hatası (/(π/2)).
-A yöntemi pozları doğrudan ortamdan okuyor: `State.from_env(env)` (araç), `goal_candidates(env)` (hedef).
+A yöntemi pozları doğrudan ortamdan okuyor: `State.measured(env)` (araç; S5'te `pos_noise_std` ile gürültülü), `goal_candidates(env)` (hedef).
+Gürültü seçenekleri: `ParkingEnv(obs_noise_std=..., pos_noise_std=...)`. `obs_noise_std` sadece gözlemi bozduğu için A'yı etkilemiyor.
 
 ## 5. Başarı, çarpışma, ödül
 

@@ -20,7 +20,8 @@ Merkez kaymadan baktığı yönde ilerlediği için Reeds-Shepp yolu doğrudan m
 
 | Fonksiyon | Görevi |
 |---|---|
-| `State.from_env(env)` | Aracın merkez pozu ve hızı |
+| `State.from_env(env)` | Aracın gerçek merkez pozu ve hızı (testler ve ölçüm için) |
+| `State.measured(env)` | A'nın algıladığı poz: S5'te gürültülü (ortamın `est_pose`'u), gürültüsüzde gerçek pozla aynı |
 | `goal_candidates(env)` | Hedef park yerinin iki kabul edilen pozu (burun içeride / dışarıda) |
 | `step(s, steer, throttle)` | Modeli bir `env.step()` ilerletir |
 | `to_action(delta, accel, v)` | İstenen direksiyon açısı ve ivmeyi aksiyona çevirir (sürtünmeyi telafi eder) |
@@ -59,6 +60,18 @@ Sabit park yerine 40 rastgele başlangıçtan yollar: `rs_yollar.png` (testi ça
 - Seviye 8'de (dışarıdan geliş) bölümlerin %37'sinde hiçbir Reeds-Shepp adayı kapıdan geçemiyor. Tek RS eğrisi yetmiyor;
   kapının içinde bir ara poza planlayıp oradan park yerine ikinci bir plan yapmak gerekiyor. Bu eklendi (`plan_via`), sonuç `DEGISIKLIKLER.md` içinde.
 
-## 4. Sonraki adım
+## 4. Durum ve kalan işler
 
-Takipçi yazıldı, sonuçları `DEGISIKLIKLER.md` içinde. Sıradaki: `agent.py` ve `run_a.py` (yol haritası Adım 5).
+Yol haritasının 1–5. adımları tamam; ayrıntılar ve sonuçlar `DEGISIKLIKLER.md` içinde. Karar: künyede olmayan bir şey yapılmayacak
+(Pure Pursuit, ızgara arama, yeniden planlama, filtre yok).
+
+Kalan işler (künyeye göre):
+1. `run_a.py`'ye video seçeneği (künye 9, park görünümü). Biçim Melih'in Streamlit ekranına göre netleşecek.
+2. Final test: `run_a.py --scenario S1/S2/S3` ve `gurultu_a.py` (S5), test seed'leriyle (100000'den 200 bölüm) tek sefer. Gürültü seviyeleri kesinleşince.
+
+Gürültü dayanıklılığı grafiği hazır (`gurultu_a.py`).
+
+Grupla netleşecekler: yaml'daki gürültü seviyeleri (şu an öneri), Streamlit'in beklediği çıktı biçimi,
+`_est_pose`'un ortamda açık bir isimle verilmesi, istatistik testinin bölümler mi tohumlar üzerinden mi yapılacağı.
+
+Raporda: A'da eğitim olmadığı için örnek verimliliği, eğitim maliyeti ve çoklu tohum uygulanmıyor.
