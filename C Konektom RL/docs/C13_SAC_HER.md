@@ -101,3 +101,37 @@ oluşur. Mevcut koşuların üzerine yazılmaz.
 `C Konektom RL/results/c11/` ve kilitli
 `output/c11_v1/manifest.json` değiştirilmez. C13 yalnızca yeni
 dosyalarda geliştirilir. `Ortak/ortam_v3/` ve B'nin kodları değiştirilmez.
+
+
+## İlk smoke testler tamamlandı (21 Aralık 2026)
+
+Aynı 61 eğitim seed'i ve 352 ortam adımıyla **FlyWire, Random, MLP**
+modellerinin tamamı 32 SAC gradyan güncellemesi yaptı; ayrı `model.zip`
+ve `config.json` dosyaları üretildi. Bu **öğrenilmiş park başarısı değildir**.
+
+İlk bölüm-bazlı davranış tanılaması için ayrı bir komut eklendi:
+`evaluate_c_sac_her.py`. Ortam `goal_env=True`, `goal_reward="sparse"`
+olarak yeniden açılır; SAC+HER modelleri HER replay buffer nedeniyle
+**env argümanı verilerek** yüklenir. Değerlendirme, ortama/algoritmaya
+ait kaynak kodunun SHA-256 kayıtlarını kontrol eder.
+
+Repo kökünden:
+
+```bash
+for RUN in c13_flywire_smoke_s61 c13_random_smoke_s61 c13_mlp_smoke_s61; do
+  python "C Konektom RL/evaluate_c_sac_her.py" \
+    --run-name "$RUN" --scenario S1 --seed-start 901000 --episodes 3
+done
+```
+
+Her modelin sonucu `output/c13_diagnostics/` içine 3 satırlık episode CSV
+ve JSON summary olarak yazılır; mevcut bir dosyanın üzerine yazılmaz.
+Bu **901000+** seed aralığı yalnızca teknik/diagnostic kullanım içindir;
+C11 doğrulaması (`300000–300099`), C11 önerilen final testi
+(`400000–400199`), B doğrulama veya ortak test aralığı değildir.
+SAC'in `goal_env=True, goal_reward=sparse` ödülleri C11 PPO'nun
+`shaped` return metrikleriyle karşılaştırılmaz.
+
+**Uzun eğitim önkoşulu:** Bu değerlendirmeler başarılı çalışmalı,
+ardından C13 için sabit ayrı doğrulama/model seçimi protokolü oluşturulmalı
+ve aynı eğitim bütçesiyle FlyWire/Random/MLP karşılaştırması dondurulmalıdır.
