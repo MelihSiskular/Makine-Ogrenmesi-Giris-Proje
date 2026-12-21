@@ -109,3 +109,38 @@ python "C Konektom RL/c11_experiment_runner.py" train --only flywire_s51
 **Henüz otomatik model seçimi/test yoktur.** Ortak ekip nihai test
 seed aralığını onaylayana ve doğrulama-only seçim betiği
 hazırlanana kadar bağımsız final test açılmamalıdır.
+
+
+## Checkpoint doğrulama / öğrenme eğrileri
+
+**Final test aralığına dokunmadan** C11 doğrulama protokolü:
+- S1 (seviye 0), 100 bölüm, `300000–300099`.
+- Checkpoint bütçeleri `100000`, `200000`, `300000` çevre adımı.
+- 300k modeli için `checkpoints/model_300000_steps.zip` kullanılır;
+  `model.zip` son PPO rollout'unda birkaç ek adıma ulaşabilir.
+- Her checkpoint için 100 satırlık episode CSV + metrik summary JSON;
+  model SHA-256, protokol SHA-256 ve değerlendirme kodu SHA-256 kaydedilir.
+- Önceden ilan edilmiş seçim kuralı: en yüksek başarı; eşitlikte
+  en düşük çarpışma, sonra en düşük mesafe hatası, sonra daha erken checkpoint.
+- `freeze` yalnızca **12 x 3 = 36** doğrulama tamamlanmışsa
+  `frozen_selection.json` üretir. Mevcut selection üzerine yazmaz.
+- **Final test otomasyonu bu araçta yoktur** ve `400000–400199`
+  ekip onayı gelene kadar açılmayacaktır.
+
+Repo kökünden, sanal ortam etkin halde:
+
+```bash
+python "C Konektom RL/c11_validate.py" status
+python "C Konektom RL/c11_validate.py" smoke-eval
+# Uzun eğitimler bittikten sonra:
+python "C Konektom RL/c11_validate.py" validate --only flywire_s51
+python "C Konektom RL/c11_validate.py" validate --all
+python "C Konektom RL/c11_plot_validation.py"
+# Bütün doğrulamalar tamamlanıp kontroller yapıldıktan sonra:
+python "C Konektom RL/c11_validate.py" freeze
+```
+
+Öğrenme eğrileri, her topoloji için **3 bağımsız PPO eğitim seed'inin**
+ortalama başarı ve standart sapmasını gösterir. Random g101/g102/g103
+üç ayrı grup olarak raporlanır; bunların 9 koşusu, 9 bağımsız
+biyolojik topoloji veya 900 bağımsız eğitim gibi yorumlanmaz.
