@@ -26,6 +26,7 @@ Seed'ler, senaryo eşlemesi ve gürültü seviyeleri için tek kaynak `Ortak/ort
 |---|---|---|
 | Eğitim | `train.py --seed k`: ortamlar `k*1000 + sıra` ile başlıyor, sonraki bölümler ortamın kendi rastgele akışından | RL eğitimi |
 | Ayar (tuning) | 100 – 199 | `tune.py` ile klasik yöntemin parametreleri, RL hiperparametreleri |
+| Doğrulama (model seçimi) | 200000'den başlayarak (B'nin kademeli koşuları böyle; C de aynısını kullanacak) | RL'de en iyi checkpoint seçimi |
 | Değerlendirme | 100000'den başlayarak 200 bölüm: 100000 – 100199 (`Ortak/ortak_ayarlar.yaml`) | Sadece final sonuçlar. Hiçbir yöntem bu seed'lerle eğitilmez veya ayarlanmaz |
 
 Klasik yöntemi değerlendirme seed'leri üzerinde ayarlarsak ölçüt haksız şekilde iyi çıkar. Bu yüzden `tune.py` sadece ayar kümesini kullanacak.
@@ -77,7 +78,12 @@ Raporda başarı oranı, çarpışma oranı, süre aşımı oranı verilsin. Ad�
 RL için ayrıca:
 - Eğitim süresi ve kullanılan örnek (adım) sayısı.
 - En az 3 farklı eğitim seed'i; sonuçlar ortalama ± standart sapma.
-- Değerlendirmede deterministik politika (`deterministic=True`).
+- Değerlendirmede deterministik politika (`deterministic=True`); ana tablo deterministik. Eski 50 bölümlük ara değerlendirmeler tabloya girmez.
+- Örnek verimliliği: başarı %80'e ulaşmazsa raporda "ulaşılamadı" yazılır.
+
+İstatistik testi ve A: A deterministik ve eğitimsiz, tek bir sonucu var. Eğitim tohumları üzerinden Mann–Whitney (B ve C için önerilen) A ile
+RL arasında kullanılamaz (A tarafında tek değer olur). A ile RL karşılaştırması bölüm bazında yapılmalı: aynı test seed'lerinde başarı için
+eşleşik McNemar testi, park süresi ve hatalar için Mann–Whitney U. A'nın bölüm bazlı sonuçları `sonuclar/A_*_test.csv` içinde.
 
 ## 6. Başarı ölçütü
 

@@ -1,4 +1,5 @@
 __pycache__/
 *.pyc
 A Yöntemi/*.png
-A Yöntemi/sonuclar/
+A Yöntemi/sonuclar/*
+!A Yöntemi/sonuclar/*_test.*

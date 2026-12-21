@@ -10,6 +10,7 @@ Senaryo eşlemesi, test seed'leri, bölüm sayısı ve gürültü seviyeleri Ort
   A_<senaryo>[_g<gürültü>]_<etiket>.csv   bölüm başına bir satır
   A_<senaryo>[_g<gürültü>]_<etiket>.json  özet (evaluate.py ile aynı adlar + A yöntemine özel ekler)
   A_<senaryo>[_g<gürültü>]_<etiket>.png   ilk birkaç bölümün kuşbakışı çizimi
+  A_<senaryo>[_g<gürültü>]_<etiket>.mp4   --video ile: ilk bölümlerin PyBullet videosu (evaluate.py ile aynı biçim)
 """
 import argparse
 import csv
@@ -44,7 +45,20 @@ CSV_COLS = ["method", "scenario", "level", "seed", "success", "crashed", "trunca
             "return", "plan_ms", "step_time_ms"]
 
 
-def run_episode(env, agent, seed, scenario, record=False):
+def overlay(frame, top, bottom=""):
+    """Video karesine üst/alt yazı bandı (evaluate.py ile aynı görünüm)."""
+    from PIL import Image, ImageDraw
+    img = Image.fromarray(frame)
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, img.width, 22], fill=(0, 0, 0))
+    d.text((8, 5), top, fill=(255, 255, 255))
+    if bottom:
+        d.rectangle([0, img.height - 30, img.width, img.height], fill=(0, 0, 0))
+        d.text((8, img.height - 22), bottom, fill=(255, 255, 0))
+    return np.array(img)
+
+
+def run_episode(env, agent, seed, scenario, record=False, frames=None, title=""):
     obs, _ = env.reset(seed=seed)
     ret, done, info, n, t_act = 0.0, False, {}, 0, 0.0
     s = vh.State.from_env(env)
@@ -61,6 +75,11 @@ def run_episode(env, agent, seed, scenario, record=False):
         length += math.hypot(s2.x - s.x, s2.y - s.y)
         s = s2
         trace.append((s.x, s.y))
+        if frames is not None:
+            frames.append(overlay(env.render(), f"{title}  t={info['steps']}  v={s.v:4.1f}  dist={info['dist_err']:4.1f}m"))
+    if frames is not None:
+        res = "BASARILI PARK" if info["is_success"] else "CARPISMA" if info["collision"] else "ZAMAN ASIMI"
+        frames.extend([overlay(frames[-1], title, f"Sonuc: {res}")] * 10)
     t_act -= agent.plan_time_ms / 1000   # planlama ayrı yazılıyor
     row = {
         "method": "A", "scenario": scenario, "level": env.unwrapped.level, "seed": seed,
@@ -178,6 +197,8 @@ def main():
     ap.add_argument("--seed-start", type=int, default=test["first_seed"])
     ap.add_argument("--plot", type=int, default=6, help="çizilecek bölüm sayısı (0: çizme)")
     ap.add_argument("--tag", default="test")
+    ap.add_argument("--video", action="store_true", help="ilk bölümlerin videosu (mp4, evaluate.py ile aynı biçim)")
+    ap.add_argument("--video-episodes", type=int, default=3)
     ap.add_argument("--out-dir", default="sonuclar")
     args = ap.parse_args()
 
@@ -221,6 +242,20 @@ def main():
             title += f", gürültü {obs_noise} / {pos_noise} m"
         plot(rows, eps, base.with_suffix(".png"), level, title)
     print("->", base.with_suffix(".csv"), base.with_suffix(".json"), base.with_suffix(".png") if eps else "")
+
+    if args.video:
+        import imageio
+        venv = ParkingEnv(level=level, reward_variant=args.reward, obs_noise_std=obs_noise, pos_noise_std=pos_noise,
+                          render_mode="rgb_array")
+        vagent = ClassicAgent(venv)
+        frames = []
+        for i in range(args.video_episodes):
+            run_episode(venv, vagent, args.seed_start + i, args.scenario or "", frames=frames,
+                        title=f"Yontem A - {name}  seed {args.seed_start + i}")
+        venv.close()
+        mp4 = base.with_suffix(".mp4")
+        imageio.mimsave(mp4, frames, fps=10, macro_block_size=1)
+        print("video ->", mp4)
 
 
 if __name__ == "__main__":

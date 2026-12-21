@@ -1,5 +1,38 @@
 # A Yöntemi: Değişiklik Notları
 
+## 21.12.2026: Final test sonuçları ve video
+
+Emircan ortama açık arayüz ekledi (`env.est_pose()`, `reset` ve `step` bilgisinde `est_pose`; RL gözlemi de aynı tahminden).
+`State.measured` artık bunu kullanıyor (eski iç fonksiyon `_est_pose` kaldırıldı).
+
+`run_a.py --video`: ilk 3 bölümün PyBullet videosu (mp4), `evaluate.py` ile aynı biçim (üstte bilgi bandı, sonda sonuç).
+`requirements.txt`: imageio, imageio-ffmpeg, pillow eklendi.
+
+Final test: `ortak_ayarlar.yaml` (ödül v1, ortam v3-kunye10), seed 100000–100199, deterministik, tek sefer.
+
+| Senaryo | Başarı | Çarpışma | Süre aşımı | Park süresi [s] | Konum hatası [cm] | Açı hatası [°] | Manevra | Bölüm ödülü |
+|---|---|---|---|---|---|---|---|---|
+| S1 (seviye 0) | 200/200 | 0 | 0 | 7.0 | 6.5 | 1.3 | 0.00 | 33.7 ± 0.2 |
+| S2 (seviye 1) | 200/200 | 0 | 0 | 10.4 | 7.4 | 1.3 | 0.37 | 33.6 ± 2.2 |
+| S3 (seviye 4) | 200/200 | 0 | 0 | 11.5 | 7.3 | 1.3 | 0.37 | 34.0 ± 2.8 |
+| Seviye 8 (gösterim) | 200/200 | 0 | 0 | 21.5 | 6.9 | 1.3 | 0.13 | 42.6 ± 4.5 |
+
+Hesaplama: adım başına 0.06–0.08 ms; bölüm başında planlama S1–S2'de ~80 ms, S3'te ~220 ms, seviye 8'de ~1.4 s.
+
+S5 (`gurultu_a.py`, her nokta 200 bölüm, köşeli parantez %95 güven aralığı):
+
+| Konum gürültüsü (gözlem) | S2 başarı | S3 başarı | S3 çarpışma | S2 / S3 konum hatası [cm] |
+|---|---|---|---|---|
+| 0 m (0) | %100 [98–100] | %100 [98–100] | %0 | 7.4 / 7.3 |
+| 0.1 m (0.02) | %100 [97–100] | %100 [98–100] | %0 | 9.2 / 9.2 |
+| 0.25 m (0.05) | %98 [96–99] | %98 [94–99] | %1 | 16.8 / 20.2 |
+| 0.5 m (0.1) | %65 [58–71] | %68 [61–74] | %4 | 35.8 / 48.6 |
+
+Çıktılar `sonuclar/` altında: `A_S1_test.*`, `A_S2_test.*`, `A_S3_test.*`, `A_extra_demo_test.*` (csv, json, png, mp4), `A_S2_g*_test.*`,
+`A_S3_g*_test.*` ve `A_gurultu_test.csv/png`. `.gitignore` değişti: `sonuclar/` içinde sadece `*_test.*` dosyaları git'e giriyor, ayar koşuları girmiyor.
+
+Gürültü seviyeleri yaml'da öneri olarak duruyor. Değişirse sadece `python gurultu_a.py` yeniden çalıştırılır.
+
 ## 21.12.2026: Gürültü dayanıklılığı grafiği (künye 6.3)
 
 `gurultu_a.py`: A'yı yaml'daki S5 senaryolarında (S2, S3) ve her gürültü seviyesinde çalıştırıp grafik çiziyor.

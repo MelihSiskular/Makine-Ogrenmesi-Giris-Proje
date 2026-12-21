@@ -49,10 +49,10 @@ class State:
 
     @classmethod
     def measured(cls, env) -> "State":
-        """A'nın algıladığı durum. S5'te (pos_noise_std > 0) konum ve yön gürültülü: ortamın
-        info['est_pose'] için kullandığı tahminin aynısı. Gürültü yoksa from_env ile aynı. Hız gürültüsüz."""
+        """A'nın algıladığı durum: ortamın açık arayüzü env.est_pose() (info['est_pose'] ile aynı, RL'nin gözlemi de
+        bu tahminden üretiliyor). S5'te (pos_noise_std > 0) gürültülü, yoksa gerçek poz. Hız gürültüsüz."""
         u = env.unwrapped
-        x, y, yaw = u._est_pose() if hasattr(u, "_est_pose") else (u.veh.x, u.veh.y, u.veh.yaw)
+        x, y, yaw = u.est_pose()
         return cls(float(x), float(y), float(yaw), u.veh.v)
 
     def as_array(self) -> np.ndarray:

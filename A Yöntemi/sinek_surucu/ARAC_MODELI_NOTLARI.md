@@ -65,13 +65,15 @@ Sabit park yerine 40 rastgele başlangıçtan yollar: `rs_yollar.png` (testi ça
 Yol haritasının 1–5. adımları tamam; ayrıntılar ve sonuçlar `DEGISIKLIKLER.md` içinde. Karar: künyede olmayan bir şey yapılmayacak
 (Pure Pursuit, ızgara arama, yeniden planlama, filtre yok).
 
-Kalan işler (künyeye göre):
-1. `run_a.py`'ye video seçeneği (künye 9, park görünümü). Biçim Melih'in Streamlit ekranına göre netleşecek.
-2. Final test: `run_a.py --scenario S1/S2/S3` ve `gurultu_a.py` (S5), test seed'leriyle (100000'den 200 bölüm) tek sefer. Gürültü seviyeleri kesinleşince.
+A yöntemi tamamlandı (21.12.2026): S1, S2, S3 ve S5 final test sonuçları, gürültü grafiği ve videolar `sonuclar/` altında,
+özet tablolar `DEGISIKLIKLER.md` içinde.
 
-Gürültü dayanıklılığı grafiği hazır (`gurultu_a.py`).
+Sadece şu durumlarda yeniden çalıştırma gerekir:
+- yaml'daki gürültü seviyeleri değişirse: `python gurultu_a.py`
+- ödül veya ortam sürümü değişirse: `python run_a.py --scenario S1 --video` (S2, S3, extra_demo için de) ve `python gurultu_a.py`
+- Streamlit başka bir çıktı biçimi isterse: `run_a.py`'ye eklenir.
 
-Grupla netleşecekler: yaml'daki gürültü seviyeleri (şu an öneri), Streamlit'in beklediği çıktı biçimi,
-`_est_pose`'un ortamda açık bir isimle verilmesi, istatistik testinin bölümler mi tohumlar üzerinden mi yapılacağı.
+Grupla netleşecekler: yaml'daki gürültü seviyeleri (şu an öneri), Streamlit'in beklediği çıktı biçimi, A ile RL arasındaki istatistik testi
+(bölüm bazında olmalı, bkz. `KARSILASTIRMA_NOTLARI.md` §5).
 
 Raporda: A'da eğitim olmadığı için örnek verimliliği, eğitim maliyeti ve çoklu tohum uygulanmıyor.
