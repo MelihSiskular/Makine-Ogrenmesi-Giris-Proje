@@ -68,6 +68,7 @@ class ParkingEnv(gym.Env):
         self.obs_noise_std = float(obs_noise_std)
         self.pos_noise_std = float(pos_noise_std)
         self._noise_rng = np.random.default_rng()
+        self._est = (0.0, 0.0, 0.0)
         self.last_action = np.zeros(2, np.float32)
         self.n_rays = n_rays
         self.render_mode = render_mode
@@ -147,7 +148,8 @@ class ParkingEnv(gym.Env):
         self._gear, self.n_maneuvers = 0, 0
         self._noise_rng = np.random.default_rng(None if seed is None else int(seed) + 7919)
         self.prev_err = self._goal_errors()
-        return self._get_obs(), {"goal_slot": self.goal_slot, "n_parked": len(occupied)}
+        self._refresh_est()
+        return self._get_obs(), {"goal_slot": self.goal_slot, "n_parked": len(occupied), "est_pose": self._est}
 
     def step(self, action):
         a = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
@@ -169,12 +171,13 @@ class ParkingEnv(gym.Env):
             self._gear = g
         self.prev_err = err
 
+        self._refresh_est()
         terminated = bool(success or collision)
         truncated = bool(not terminated and self.steps >= self._max_steps)
         info = {"is_success": bool(success), "collision": bool(collision),
                 "timeout": truncated, "dist_err": err[0], "angle_err": abs(err[1]),
                 "speed": abs(self.veh.v), "steps": self.steps,
-                "est_pose": self._est_pose(), "n_maneuvers": self.n_maneuvers, "jerk_cost": jerk}
+                "est_pose": self._est, "n_maneuvers": self.n_maneuvers, "jerk_cost": jerk}
         if self.goal_env:      # odul gercek (gurultusuz) hedeflerden hesaplanir
             reward = float(self.compute_reward(self._goal_vec(self.veh.x, self.veh.y, self.veh.yaw, self.veh.v),
                                                self._desired_goal(), info))
@@ -247,13 +250,12 @@ class ParkingEnv(gym.Env):
         v = self.veh
         rays = self.scene.cast_rays(v.x, v.y, v.yaw, self.ray_angles, self.hull_r, MAX_RAY) / MAX_RAY
         gx, gy, gyaw = SLOTS[self.goal_slot]
-        dx, dy = gx - v.x, gy - v.y
+        ex, ey, eyaw = self._est           # algilanan konum (pos_noise_std=0 ise gercek konum)
+        dx, dy = gx - ex, gy - ey
         c, s = math.cos(v.yaw), math.sin(v.yaw)
-        rel = np.array([c * dx + s * dy, -s * dx + c * dy])                      # goal in car frame (m)
-        ang = slot_angle_error(v.yaw, gyaw)
-        if self.pos_noise_std > 0:       # S5 konum belirsizligi: algilanan hedef konumu/yonelimi hatali
-            rel = rel + self._noise_rng.normal(0.0, self.pos_noise_std, 2)
-            ang = ang + self._noise_rng.normal(0.0, 0.1 * self.pos_noise_std)
+        ce, se = math.cos(eyaw), math.sin(eyaw)
+        rel = np.array([ce * dx + se * dy, -se * dx + ce * dy])                  # hedef, (algilanan) arac cercevesinde (m)
+        ang = slot_angle_error(eyaw, gyaw)
         if self.goal_env:       # hedefe-goreli bilesenler yok; hedef bilgisi achieved/desired_goal'dan gelir
             parts = [rays, [v.v / v.p.v_max, s, c]]
         else:
@@ -265,16 +267,21 @@ class ParkingEnv(gym.Env):
             obs = obs + self._noise_rng.normal(0.0, self.obs_noise_std, obs.shape)
         obs = np.clip(obs, -1.0, 1.0).astype(np.float32)
         if self.goal_env:
-            ex, ey, eyaw = self._est_pose()      # algilanan (gurultulu) konum -> achieved_goal
             return {"observation": obs, "achieved_goal": self._goal_vec(ex, ey, eyaw, v.v),
                     "desired_goal": self._desired_goal()}
         return obs
 
-    def _est_pose(self):
-        """Gurultulu arac konumu tahmini (x, y, yaw): gozlem kullanmayan klasik yontem (A) icin (S5)."""
+    def _refresh_est(self):
+        """Adim basina bir kez: gurultulu arac konumu tahmini (S5 konum belirsizligi). Gozlem ve est_pose ayni tahmini kullanir."""
         v = self.veh
         if self.pos_noise_std <= 0:
-            return (v.x, v.y, v.yaw)
-        n = self._noise_rng.normal(0.0, self.pos_noise_std, 2)
-        return (v.x + float(n[0]), v.y + float(n[1]), v.yaw + float(self._noise_rng.normal(0.0, 0.1 * self.pos_noise_std)))
+            self._est = (v.x, v.y, v.yaw)
+        else:
+            n = self._noise_rng.normal(0.0, self.pos_noise_std, 2)
+            self._est = (v.x + float(n[0]), v.y + float(n[1]), v.yaw + float(self._noise_rng.normal(0.0, 0.1 * self.pos_noise_std)))
+
+    def est_pose(self):
+        """AÇIK ARAYUZ (A yontemi icin): su anki adimin gurultulu (x, y, yaw) tahmini; reset() ve step() info['est_pose'] ile ayni.
+        pos_noise_std=0 ise gercek konum. Adi degismez."""
+        return self._est
 
