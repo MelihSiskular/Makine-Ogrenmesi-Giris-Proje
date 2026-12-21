@@ -13,9 +13,15 @@ scenarios:                    # kunye bolum 3.2 -> env seviye indeksi
   S4: null                    # paralel park, opsiyonel (yalniz A, B) - ortamda yok
   S5: [S2, S3]                # S2 ve S3 uzerinde gurultu
   extra_demo: 8               # disaridan gelen arac (karsilastirmaya girmez, demo)
+seeds:                        # ARALIKLAR BIRBIRINE KARISMAZ
+  train: "rastgele (egitimde seed verilmez)"
+  validation: {first_seed: 200000, episodes: 30}   # yalniz en iyi model/checkpoint SECIMI icin; testte KULLANILMAZ
+  test: {first_seed: 100000, episodes: 200}         # 100000..100199, model secildikten sonra BIR KEZ
 test:
   first_seed: 100000          # egitimde kullanilmaz
   episodes: 200
+  mode: deterministic         # tum yontemlerde ayni (A, B, C)
+  per_episode_csv_columns: [model, algo, reward_version, env_version, level, seed, obs_noise, pos_noise, success, collision, timeout, dist_cm, angle_deg, steps, park_time_s, maneuvers]
   train_seeds: [0, 1, 2]      # en az 3, mumkunse 5
 noise_levels:                 # S5 dayaniklilik egrisi (oneri; kesinlestirilecek)
   obs_noise_std: [0.0, 0.02, 0.05, 0.1]
