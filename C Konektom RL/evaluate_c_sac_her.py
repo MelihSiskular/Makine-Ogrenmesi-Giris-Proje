@@ -39,7 +39,7 @@ RUN_ROOT = ROOT / "output" / "sac_her_runs"
 EVAL_ROOT = ROOT / "output" / "c13_diagnostics"
 SCENARIOS = {"S1": 0, "S2": 1, "S3": 4}
 FIELDNAMES = (
-    "actor", "run_name", "train_seed", "scenario", "level", "episode_seed",
+    "actor", "run_name", "checkpoint", "train_seed", "scenario", "level", "episode_seed",
     "success", "collision", "timeout", "steps", "duration_seconds",
     "dist_err_m", "angle_err_deg", "final_speed_m_s", "n_maneuvers",
     "return", "reward_variant", "goal_reward", "reward_version",
@@ -58,6 +58,8 @@ def sha256_file(path: Path) -> str:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--run-name", required=True)
+    p.add_argument("--checkpoint", choices=("final", "50000", "100000"), default="final",
+                   help="Evaluate saved 50k/100k checkpoint or final model (default)")
     p.add_argument("--scenario", choices=SCENARIOS, default="S1")
     p.add_argument("--episodes", type=int, default=3)
     p.add_argument("--seed-start", type=int, default=901000)
@@ -72,7 +74,9 @@ def main() -> None:
         p.error("Diagnostic seeds must stay inside 901000..999999")
 
     run = RUN_ROOT / args.run_name
-    config_path, model_path = run / "config.json", run / "model.zip"
+    config_path = run / "config.json"
+    model_path = (run / "model.zip" if args.checkpoint == "final"
+                  else run / "checkpoints" / f"model_{args.checkpoint}_steps.zip")
     if not config_path.is_file() or not model_path.is_file():
         p.error(f"Model/config missing for {args.run_name!r}; train first.")
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -80,6 +84,8 @@ def main() -> None:
         raise RuntimeError("Model does not belong to C13 SAC+HER")
     if int(config.get("actual_timesteps", 0)) < 1:
         raise RuntimeError("Model has no training timesteps")
+    if args.checkpoint != "final" and int(args.checkpoint) > int(config["actual_timesteps"]):
+        raise RuntimeError("Requested checkpoint is beyond completed training steps")
     if config.get("goal_env") is not True or config.get("goal_reward") != "sparse":
         raise RuntimeError("Unexpected goal environment/reward in training config")
 
@@ -100,7 +106,8 @@ def main() -> None:
         if not graph_path.is_file() or graph_sha256(graph_path) != config["graph_sha256"]:
             raise RuntimeError("C13 graph missing or changed since training")
 
-    tag = f"{args.run_name}_{args.scenario}_seed{args.seed_start}_n{args.episodes}"
+    checkpoint_tag = "" if args.checkpoint == "final" else f"_ckpt{args.checkpoint}"
+    tag = f"{args.run_name}{checkpoint_tag}_{args.scenario}_seed{args.seed_start}_n{args.episodes}"
     csv_path = EVAL_ROOT / f"{tag}_episodes.csv"
     json_path = EVAL_ROOT / f"{tag}_summary.json"
     if csv_path.exists() or json_path.exists():
@@ -134,6 +141,7 @@ def main() -> None:
             rows.append({
                 "actor": config["actor"],
                 "run_name": args.run_name,
+                "checkpoint": args.checkpoint,
                 "train_seed": int(config["seed"]),
                 "scenario": args.scenario,
                 "level": level,
@@ -161,6 +169,8 @@ def main() -> None:
     summary = {
         "purpose": "C13 technical/behavior diagnostic only; NOT validation or final test",
         "run_name": args.run_name,
+        "checkpoint": args.checkpoint,
+        "checkpoint_steps": int(args.checkpoint) if args.checkpoint != "final" else int(config["actual_timesteps"]),
         "actor": config["actor"],
         "smoke_model": bool(config.get("smoke_test")),
         "train_seed": config["seed"],
