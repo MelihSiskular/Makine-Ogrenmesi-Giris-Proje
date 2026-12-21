@@ -80,31 +80,31 @@ Bu bir **plan**dır; C11 deneylerinin sonuçları henüz mevcut değildir.
 
 Komutları **repo kökünden**, C sanal ortamı etkin halde çalıştırın:
 
-\`\`\`bash
+```bash
 python "C Konektom RL/c11_experiment_runner.py" plan
 python "C Konektom RL/c11_experiment_runner.py" prepare
 python "C Konektom RL/c11_experiment_runner.py" smoke
-\`\`\`
+```
 
-- \`plan\` yalnızca 12 eğitim kombinasyonunu listeler, dosya yazmaz.
-- \`prepare\` 101/102/103 Random grafları doğrular/oluşturur ve
-  \`output/c11_v1/manifest.json\` içine ortam, kaynak kod, graf hash'leri ve
+- `plan` yalnızca 12 eğitim kombinasyonunu listeler, dosya yazmaz.
+- `prepare` 101/102/103 Random grafları doğrular/oluşturur ve
+  `output/c11_v1/manifest.json` içine ortam, kaynak kod, graf hash'leri ve
   deney parametreleriyle **kilitli protokol** yazar.
-- \`smoke\` FlyWire ve Random için **512 adımlık** iki kısa koşu yapar;
+- `smoke` FlyWire ve Random için **512 adımlık** iki kısa koşu yapar;
   performans kanıtı değildir.
 - Ortam veya kullanılan eğitim kodu değişirse manifest hash'i uyuşmaz;
   uzun eğitime devam edilmez. Böylece farklı koşullar aynı deneyde
   yanlışlıkla birleştirilmez.
 - Tamamlanan ve doğru protokolle eşleşen koşular tekrar çalıştırılmaz;
   yarım kalan koşular **silinmez ve otomatik devam ettirilmez**.
-- Loglar \`output/c11_v1/logs\` altında; \`output\` Git dışında kalır.
+- Loglar `output/c11_v1/logs` altında; `output` Git dışında kalır.
 - Uzun eğitim kendiliğinden başlamaz. Açık komut gerekir:
 
-\`\`\`bash
+```bash
 python "C Konektom RL/c11_experiment_runner.py" train --only flywire_s51
 # 12 koşunun tümünü başlatmak için, protokol onayı ve smoke kontrolünden SONRA:
 # python "C Konektom RL/c11_experiment_runner.py" train --all
-\`\`\`
+```
 
 **Henüz otomatik model seçimi/test yoktur.** Ortak ekip nihai test
 seed aralığını onaylayana ve doğrulama-only seçim betiği
