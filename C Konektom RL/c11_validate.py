@@ -36,7 +36,7 @@ FIELDNAMES = (
     "success_rate", "collision_rate", "timeout_rate", "mean_final_dist_m",
     "mean_final_angle_deg", "mean_return", "mean_steps",
     "episodes", "seed_start", "reward_version", "env_version",
-    "environment_sha256", "model_sha256", "protocol_sha256",
+    "environment_sha256", "model_sha256", "evaluation_code_sha256", "protocol_sha256",
 )
 
 
@@ -104,6 +104,7 @@ def validate_one(
         raise RuntimeError(f"Missing checkpoint: {model}")
     episodes_csv, summary_path = paths_for(job, smoke=smoke, steps=steps)
     model_hash = digest(model)
+    evaluation_code_sha256 = digest(Path(__file__).resolve().parent / "evaluate_c_ppo.py")
     count = 3 if smoke else manifest["fingerprint"]["validation_episodes"]
     start = 900100 if smoke else manifest["fingerprint"]["validation_seed_start"]
     if not smoke and (start != 300000 or count != 100):
@@ -115,7 +116,8 @@ def validate_one(
         old = read_json(summary_path)
         if (old.get("model_sha256") != model_hash
                 or old.get("protocol_sha256") != manifest["fingerprint_sha256"]
-                or old.get("seed_start") != start or old.get("episodes") != count):
+                or old.get("seed_start") != start or old.get("episodes") != count
+                or old.get("evaluation_code_sha256") != evaluation_code_sha256):
             raise RuntimeError(f"Existing result differs from current protocol: {summary_path}")
         with episodes_csv.open(newline="", encoding="utf-8") as stream:
             data = list(csv.DictReader(stream))
@@ -161,6 +163,7 @@ def validate_one(
         "checkpoint_steps": 512 if smoke else steps,
         "seed_start": start,
         "model_sha256": model_hash,
+        "evaluation_code_sha256": evaluation_code_sha256,
         "protocol_sha256": manifest["fingerprint_sha256"],
     })
     save_json_new(summary_path, summary)
