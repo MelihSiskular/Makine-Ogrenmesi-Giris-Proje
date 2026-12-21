@@ -11,6 +11,7 @@ Sadece A + B:   --c-model vermeyin.   Sadece A:  hicbir model vermeyin.
 Her panelde ust bantta yontem adi, mesafe ve hiz; bolum bitince panel son karede durur, alt banda sonuc yazilir.
 Tum paneller ayni seviye + ayni test seed'iyle baslar; en uzun bolum bitene kadar video surer."""
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -22,6 +23,7 @@ GREEN, RED, AMBER = (0, 150, 80), (200, 40, 40), (200, 140, 0)
 
 
 def add_paths(repo):
+    sys.path.insert(0, os.getcwd())   # B'nin env/ ve her_features.py dosyalari egitim reposunun kokunde
     repo = Path(repo)
     for p in (repo, repo / "A Yöntemi", repo / "C Konektom RL" / "src"):
         sys.path.insert(0, str(p))
