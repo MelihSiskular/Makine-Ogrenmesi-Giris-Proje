@@ -1,19 +1,22 @@
 """A yöntemini (ClassicAgent) değerlendirir. Döngü ve özet metrikler Emircan'ın evaluate.py'si ile aynı.
+Senaryo eşlemesi, test seed'leri, bölüm sayısı ve gürültü seviyeleri Ortak/ortak_ayarlar.yaml'dan okunur.
 
-  python run_a.py --level 3
-  python run_a.py --level 6 --episodes 100 --seed-start 100000 --plot 6
-  python run_a.py --level 3 --seed-start 100 --tag ayar        (ayar kümesi)
+  python run_a.py --scenario S1                       # test: 100000'den 200 bölüm (yaml)
+  python run_a.py --scenario S3 --noise-level 2       # S5: S3 üzerinde yaml'daki 3. gürültü seviyesi
+  python run_a.py --scenario S2 --seed-start 100 --episodes 100 --tag ayar   # ayar kümesi
+  python run_a.py --level 8 --tag demo                # yaml'da olmayan seviye (ör. dışarıdan geliş)
 
 Çıktılar sonuclar/ altında:
-  A_L<seviye>_<etiket>.csv   bölüm başına bir satır
-  A_L<seviye>_<etiket>.json  özet (evaluate.py ile aynı adlar + A yöntemine özel ekler)
-  A_L<seviye>_<etiket>.png   ilk birkaç bölümün kuşbakışı çizimi
+  A_<senaryo>[_g<gürültü>]_<etiket>.csv   bölüm başına bir satır
+  A_<senaryo>[_g<gürültü>]_<etiket>.json  özet (evaluate.py ile aynı adlar + A yöntemine özel ekler)
+  A_<senaryo>[_g<gürültü>]_<etiket>.png   ilk birkaç bölümün kuşbakışı çizimi
 """
 import argparse
 import csv
 import json
 import math
 import pathlib
+import sys
 import time
 
 import matplotlib
@@ -22,22 +25,26 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Polygon, Rectangle
 import numpy as np
+import yaml
 
 from sinek_surucu.classic import vehicle as vh
 from sinek_surucu.classic.agent import ClassicAgent
 from Ortak.ortam_v3 import ParkingEnv
+from Ortak.ortam_v3 import rewards
 from Ortak.ortam_v3.curriculum import LEVELS
 from Ortak.ortam_v3.scene import GATE_HALF, ROAD_LEN
 
 C_FWD, C_REV, C_GOAL = "#257de0", "#f47230", "#00b894"
 C_TEXT, C_MUTED, C_PARKED = "#191919", "#666666", "#c8c8c8"
 
-CSV_COLS = ["method", "level", "seed", "success", "crashed", "truncated", "planned", "steps", "park_time_s",
-            "path_length_m", "gear_changes", "final_pos_err_m", "final_yaw_err_deg", "final_speed",
+AYARLAR = vh.ROOT / "Ortak" / "ortak_ayarlar.yaml"
+
+CSV_COLS = ["method", "scenario", "level", "seed", "success", "crashed", "truncated", "planned", "steps", "park_time_s",
+            "path_length_m", "gear_changes", "n_maneuvers", "final_pos_err_m", "final_yaw_err_deg", "final_speed",
             "return", "plan_ms", "step_time_ms"]
 
 
-def run_episode(env, agent, seed, record=False):
+def run_episode(env, agent, seed, scenario, record=False):
     obs, _ = env.reset(seed=seed)
     ret, done, info, n, t_act = 0.0, False, {}, 0, 0.0
     s = vh.State.from_env(env)
@@ -56,11 +63,11 @@ def run_episode(env, agent, seed, record=False):
         trace.append((s.x, s.y))
     t_act -= agent.plan_time_ms / 1000   # planlama ayrı yazılıyor
     row = {
-        "method": "A", "level": env.unwrapped.level, "seed": seed,
+        "method": "A", "scenario": scenario, "level": env.unwrapped.level, "seed": seed,
         "success": int(info["is_success"]), "crashed": int(info["collision"]), "truncated": int(info["timeout"]),
         "planned": int(agent.path is not None), "steps": info["steps"],
         "park_time_s": round(info["steps"] * vh.DT, 2), "path_length_m": round(length, 3),
-        "gear_changes": agent.n_gear_changes, "final_pos_err_m": round(float(info["dist_err"]), 4),
+        "gear_changes": agent.n_gear_changes, "n_maneuvers": info["n_maneuvers"], "final_pos_err_m": round(float(info["dist_err"]), 4),
         "final_yaw_err_deg": round(math.degrees(info["angle_err"]), 3), "final_speed": round(float(info["speed"]), 4),
         "return": round(ret, 3), "plan_ms": round(agent.plan_time_ms, 2),
         "step_time_ms": round(t_act * 1000 / max(n, 1), 4),
@@ -72,13 +79,13 @@ def run_episode(env, agent, seed, record=False):
     return row, extra
 
 
-def summarize(rows, level, seed_start):
+def summarize(rows, level, seed_start, meta):
     A = lambda k: np.array([r[k] for r in rows], dtype=float)
     succ = A("success").astype(bool)
     on_succ = lambda k: float(A(k)[succ].mean()) if succ.any() else None
     return {
-        "method": "A (Reeds-Shepp + Stanley/PID)", "level": level, "level_name": LEVELS[level].name, "episodes": len(rows),
-        "seed_start": seed_start,
+        "method": "A (Reeds-Shepp + Stanley/PID)", **meta,
+        "level": level, "level_name": LEVELS[level].name, "episodes": len(rows), "seed_start": seed_start,
         "success_rate": float(succ.mean()), "collision_rate": float(A("crashed").mean()),
         "timeout_rate": float(A("truncated").mean()),
         "mean_park_time_s": on_succ("park_time_s"),
@@ -89,6 +96,7 @@ def summarize(rows, level, seed_start):
         "no_path_rate": float(1 - A("planned").mean()),
         "mean_path_length_m": on_succ("path_length_m"),
         "mean_gear_changes": on_succ("gear_changes"),
+        "mean_n_maneuvers": float(A("n_maneuvers").mean()),
         "mean_plan_ms": float(A("plan_ms").mean()),
         "mean_step_time_ms": float(A("step_time_ms").mean()),
     }
@@ -130,7 +138,7 @@ def draw_episode(ax, row, ep):
         sp.set_visible(False)
 
 
-def plot(rows, eps, out, level):
+def plot(rows, eps, out, level, title):
     k = len(eps)
     cols = min(k, 3)
     nr = math.ceil(k / cols)
@@ -148,28 +156,46 @@ def plot(rows, eps, out, level):
                Rectangle((0, 0), 1, 1, facecolor=C_GOAL, alpha=0.25, edgecolor=C_GOAL, label="hedef park yeri"),
                Rectangle((0, 0), 1, 1, facecolor=C_PARKED, label="park etmiş araç")]
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), frameon=False, fontsize=8)
-    fig.suptitle(f"A yöntemi, seviye {level} ({LEVELS[level].name})", color=C_TEXT)
+    fig.suptitle(title, color=C_TEXT)
     fig.tight_layout(rect=(0, 0.05, 1, 0.97), h_pad=2.5)
     fig.savefig(out, dpi=110, facecolor="white")
     plt.close(fig)
 
 
 def main():
+    cfg = yaml.safe_load(AYARLAR.read_text(encoding="utf-8"))
+    scen, test, noise = cfg["scenarios"], cfg["test"], cfg["noise_levels"]
+    choices = [k for k, v in scen.items() if isinstance(v, int)]
+
     ap = argparse.ArgumentParser()
-    ap.add_argument("--level", type=int, default=0)
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--scenario", choices=choices, help="ortak_ayarlar.yaml'daki senaryo")
+    g.add_argument("--level", type=int, help="seviye indeksi (yaml'da olmayanlar için)")
+    ap.add_argument("--noise-level", type=int, default=0,
+                    help=f"S5: yaml'daki gürültü seviyesi indeksi (0 = gürültüsüz, en fazla {len(noise['obs_noise_std']) - 1})")
     ap.add_argument("--reward", default="shaped")
-    ap.add_argument("--episodes", type=int, default=100)
-    ap.add_argument("--seed-start", type=int, default=100_000)
+    ap.add_argument("--episodes", type=int, default=test["episodes"])
+    ap.add_argument("--seed-start", type=int, default=test["first_seed"])
     ap.add_argument("--plot", type=int, default=6, help="çizilecek bölüm sayısı (0: çizme)")
-    ap.add_argument("--tag", default="eval")
+    ap.add_argument("--tag", default="test")
     ap.add_argument("--out-dir", default="sonuclar")
     args = ap.parse_args()
 
-    env = ParkingEnv(level=args.level, reward_variant=args.reward)
+    level = scen[args.scenario] if args.scenario else args.level
+    name = args.scenario or f"L{level}"
+    obs_noise = float(noise["obs_noise_std"][args.noise_level])
+    pos_noise = float(noise["pos_noise_std_m"][args.noise_level])
+    if args.noise_level:
+        name += f"_g{args.noise_level}"
+        print(f"UYARI: A şu an aracın gerçek pozunu okuyor; pos_noise_std={pos_noise} m henüz A'yı etkilemiyor "
+              "(info['est_pose'] desteği eklenecek). obs_noise_std A'yı hiç etkilemez, A gözlemi kullanmıyor.",
+              file=sys.stderr)
+
+    env = ParkingEnv(level=level, reward_variant=args.reward, obs_noise_std=obs_noise, pos_noise_std=pos_noise)
     agent = ClassicAgent(env)
     rows, eps = [], []
     for i in range(args.episodes):
-        row, ep = run_episode(env, agent, args.seed_start + i, record=i < args.plot)
+        row, ep = run_episode(env, agent, args.seed_start + i, args.scenario or "", record=i < args.plot)
         rows.append(row)
         if ep:
             eps.append(ep)
@@ -177,16 +203,24 @@ def main():
 
     out = pathlib.Path(args.out_dir)
     out.mkdir(exist_ok=True)
-    base = out / f"A_L{args.level}_{args.tag}"
+    base = out / f"A_{name}_{args.tag}"
     with open(base.with_suffix(".csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=CSV_COLS)
         w.writeheader()
         w.writerows(rows)
-    m = summarize(rows, args.level, args.seed_start)
+    meta = {"scenario": args.scenario, "reward_version": rewards.REWARD_VERSION, "env_version": cfg["env_version"],
+            "reward_variant": args.reward, "jerk_penalty": env.unwrapped.jerk_penalty,
+            "noise_level": args.noise_level, "obs_noise_std": obs_noise, "pos_noise_std": pos_noise}
+    if cfg["reward_version"] != rewards.REWARD_VERSION:
+        print(f"UYARI: yaml ödül sürümü {cfg['reward_version']}, rewards.py {rewards.REWARD_VERSION}", file=sys.stderr)
+    m = summarize(rows, level, args.seed_start, meta)
     base.with_suffix(".json").write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(m, indent=2, ensure_ascii=False))
     if eps:
-        plot(rows, eps, base.with_suffix(".png"), args.level)
+        title = f"A yöntemi, {args.scenario + ', ' if args.scenario else ''}seviye {level} ({LEVELS[level].name})"
+        if args.noise_level:
+            title += f", gürültü {obs_noise} / {pos_noise} m"
+        plot(rows, eps, base.with_suffix(".png"), level, title)
     print("->", base.with_suffix(".csv"), base.with_suffix(".json"), base.with_suffix(".png") if eps else "")
 
 

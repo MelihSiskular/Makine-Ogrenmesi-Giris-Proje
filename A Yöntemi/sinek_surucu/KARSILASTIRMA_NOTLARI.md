@@ -20,13 +20,13 @@ Sonuçların karşılaştırılabilir olması için ortamın aynı olması yetmi
 `env.reset(seed=...)` seviyeye göre başlangıç pozunu, hedef park yerini ve park etmiş araçları belirliyor. Aynı seviye ve aynı seed her yöntemde aynı senaryoyu verir.
 Aynı seed ve aynı aksiyonlar birebir aynı sonucu veriyor (test edildi).
 
-Seed'ler Emircan'ın `train.py` ve `evaluate.py` betiklerine göre:
+Seed'ler, senaryo eşlemesi ve gürültü seviyeleri için tek kaynak `Ortak/ortak_ayarlar.yaml`:
 
 | Küme | Seed'ler | Kim kullanır |
 |---|---|---|
 | Eğitim | `train.py --seed k`: ortamlar `k*1000 + sıra` ile başlıyor, sonraki bölümler ortamın kendi rastgele akışından | RL eğitimi |
 | Ayar (tuning) | 100 – 199 | `tune.py` ile klasik yöntemin parametreleri, RL hiperparametreleri |
-| Değerlendirme | 100000'den başlayarak (`evaluate.py --seed-start 100000`, varsayılan 100 bölüm: 100000 – 100099) | Sadece final sonuçlar. Hiçbir yöntem bu seed'lerle eğitilmez veya ayarlanmaz |
+| Değerlendirme | 100000'den başlayarak 200 bölüm: 100000 – 100199 (`Ortak/ortak_ayarlar.yaml`) | Sadece final sonuçlar. Hiçbir yöntem bu seed'lerle eğitilmez veya ayarlanmaz |
 
 Klasik yöntemi değerlendirme seed'leri üzerinde ayarlarsak ölçüt haksız şekilde iyi çıkar. Bu yüzden `tune.py` sadece ayar kümesini kullanacak.
 

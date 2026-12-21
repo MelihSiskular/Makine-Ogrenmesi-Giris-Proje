@@ -1,5 +1,27 @@
 # A Yöntemi: Değişiklik Notları
 
+## 21.12.2026: run_a.py ortak ayarlara (Ortak/ortak_ayarlar.yaml) bağlandı
+
+Emircan'ın ortak ayar dosyası tek kaynak oldu; `run_a.py` artık senaryo eşlemesini, test seed'lerini, bölüm sayısını ve gürültü seviyelerini oradan okuyor.
+
+```
+python run_a.py --scenario S1                     # test: 100000'den 200 bölüm
+python run_a.py --scenario S3 --noise-level 2     # S5: S3 + yaml'daki 3. gürültü seviyesi
+python run_a.py --scenario S2 --seed-start 100 --episodes 100 --tag ayar
+python run_a.py --scenario extra_demo             # seviye 8, karşılaştırmaya girmiyor
+```
+
+- Senaryolar yaml'dan: S1 = seviye 0, S2 = 1, S3 = 4, `extra_demo` = 8. Yaml'da olmayan seviye için `--level` hâlâ var.
+- Varsayılan test: `first_seed` 100000, `episodes` 200 (eskiden 100).
+- `--noise-level k`: yaml'daki `obs_noise_std[k]` ve `pos_noise_std_m[k]` ortama veriliyor. A henüz gürültülü pozu (`info["est_pose"]`) okumadığı için
+  şimdilik sonucu değiştirmiyor; betik bunu uyarı olarak yazıyor.
+- JSON'a eklenenler: `scenario`, `reward_version`, `env_version`, `jerk_penalty`, gürültü değerleri, `mean_n_maneuvers` (ortamın sayacı).
+  CSV'ye `scenario` ve `n_maneuvers` sütunları eklendi.
+- Dosya adları `A_<senaryo>[_g<gürültü>]_<etiket>` oldu (ör. `A_S3_test.json`, `A_S2_g2_test.json`).
+- `requirements.txt`: pyyaml eklendi.
+
+Ortak ödül v1 (R_TIME −0.06, ani hareket cezası 0.01) ile ayar kümesinde S1–S3 yine %100 başarı; ortalama bölüm ödülü 38–39'dan 33–35'e indi (yeni cezalar yüzünden).
+
 ## 19.12.2026: Seviye 8 için ara poz (yol haritası Adım 6.2)
 
 Seviye 8'de (dışarıdan geliş) bölümlerin %37'sinde kapıdan park yerine tek bir Reeds-Shepp eğrisi çarpışmasız geçemiyordu.
