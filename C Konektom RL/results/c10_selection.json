@@ -1,0 +1,79 @@
+{
+  "description": "Frozen C10 checkpoint selection from C9 validation; no test-based re-selection",
+  "validation_seed_start": 20000,
+  "validation_episodes": 50,
+  "test_seed_start": 100000,
+  "test_episodes": 200,
+  "selection": [
+    {
+      "type": "flywire",
+      "train_seed": "43",
+      "checkpoint_steps": "200000",
+      "validation_success_rate": "0.32",
+      "model": "output/ppo_runs/c8_flywire_s43_300k/checkpoints/model_200000_steps.zip"
+    },
+    {
+      "type": "flywire",
+      "train_seed": "44",
+      "checkpoint_steps": "200000",
+      "validation_success_rate": "0.32",
+      "model": "output/ppo_runs/c8_flywire_s44_300k/checkpoints/model_200000_steps.zip"
+    },
+    {
+      "type": "flywire",
+      "train_seed": "45",
+      "checkpoint_steps": "200000",
+      "validation_success_rate": "0.3",
+      "model": "output/ppo_runs/c8_flywire_s45_300k/checkpoints/model_200000_steps.zip"
+    },
+    {
+      "type": "flywire",
+      "train_seed": "46",
+      "checkpoint_steps": "100000",
+      "validation_success_rate": "0.12",
+      "model": "output/ppo_runs/c8_flywire_s46_300k/checkpoints/model_100000_steps.zip"
+    },
+    {
+      "type": "flywire",
+      "train_seed": "47",
+      "checkpoint_steps": "300000",
+      "validation_success_rate": "0.44",
+      "model": "output/ppo_runs/c8_flywire_s47_300k/model.zip"
+    },
+    {
+      "type": "random",
+      "train_seed": "43",
+      "checkpoint_steps": "200000",
+      "validation_success_rate": "0.38",
+      "model": "output/ppo_runs/c8_random_s43_300k/checkpoints/model_200000_steps.zip"
+    },
+    {
+      "type": "random",
+      "train_seed": "44",
+      "checkpoint_steps": "300000",
+      "validation_success_rate": "0.36",
+      "model": "output/ppo_runs/c8_random_s44_300k/model.zip"
+    },
+    {
+      "type": "random",
+      "train_seed": "45",
+      "checkpoint_steps": "300000",
+      "validation_success_rate": "0.2",
+      "model": "output/ppo_runs/c8_random_s45_300k/model.zip"
+    },
+    {
+      "type": "random",
+      "train_seed": "46",
+      "checkpoint_steps": "300000",
+      "validation_success_rate": "0.42",
+      "model": "output/ppo_runs/c8_random_s46_300k/model.zip"
+    },
+    {
+      "type": "random",
+      "train_seed": "47",
+      "checkpoint_steps": "200000",
+      "validation_success_rate": "0.3",
+      "model": "output/ppo_runs/c8_random_s47_300k/checkpoints/model_200000_steps.zip"
+    }
+  ]
+}

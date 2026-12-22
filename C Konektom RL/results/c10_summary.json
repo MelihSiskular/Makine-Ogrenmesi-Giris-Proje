@@ -1,0 +1,18 @@
+[
+  {
+    "type": "flywire",
+    "n_training_seeds": 5,
+    "mean_success_rate": 0.284,
+    "std_across_training_seeds": 0.10661847869858207,
+    "mean_collision_rate": 0.0,
+    "mean_final_dist_m": 0.8880032788184694
+  },
+  {
+    "type": "random",
+    "n_training_seeds": 5,
+    "mean_success_rate": 0.32,
+    "std_across_training_seeds": 0.051841103383319306,
+    "mean_collision_rate": 0.005,
+    "mean_final_dist_m": 0.8484588045850456
+  }
+]
