@@ -119,8 +119,18 @@ def load_all(specs: list[Spec]):
             raise FileNotFoundError(
                 f"Missing saved checkpoint: {spec.path}\n"
                 "Training is NOT started automatically.")
-        cls = PPO if spec.family == "PPO" else SAC
-        model = cls.load(str(spec.path), device="cpu")
+        if spec.family == "SAC":
+            # SB3, HerReplayBuffer ile kaydedilen SAC modelini yuklerken
+            # replay buffer'i kurabilmek icin goal-conditioned env ister.
+            # Bu ortam SADECE model yukleme icin kullanilir; sonrasinda
+            # model.predict() kapanmis ortama ihtiyac duymaz.
+            load_env = new_env(spec, "S1", False)
+            try:
+                model = SAC.load(str(spec.path), env=load_env, device="cpu")
+            finally:
+                load_env.close()
+        else:
+            model = PPO.load(str(spec.path), device="cpu")
         models.append(model)
         print(f"[model] {spec.label}: {spec.path}", flush=True)
     return models
